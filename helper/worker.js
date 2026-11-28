@@ -86,10 +86,15 @@ export default {
       merged.cage = bc && (+bc.at || 0) > (+(old.cage && old.cage.at) || 0)
         ? { on: !!bc.on, since: +bc.since || 0, at: +bc.at || 0, log: Array.isArray(bc.log) ? bc.log.slice(-30).map(x => ({ on: +x.on || 0, off: +x.off || 0 })) : [] }
         : old.cage;
-      const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage;
+      // Vesper's running plan: newest wins
+      const bp = body.plan && typeof body.plan === "object" ? body.plan : null;
+      merged.plan = bp && typeof bp.text === "string" && (+bp.at || 0) > (+(old.plan && old.plan.at) || 0)
+        ? { text: bp.text.slice(0, 1500), at: +bp.at || 0 }
+        : old.plan;
+      const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage && merged.plan === old.plan;
       if (!same) { merged.updated = Date.now(); await env.STORE.put("chat", JSON.stringify(merged)); }
       else merged.updated = old.updated || 0;
-      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null });
+      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null });
     }
     if (path === "/mem" && req.method === "GET") {
       const data = await env.STORE.get("mem", "json");
