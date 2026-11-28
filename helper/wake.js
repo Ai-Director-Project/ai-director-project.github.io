@@ -65,7 +65,7 @@ async function runWake(env, w) {
   system += "\n\nRIGHT NOW it is " + stamp(now) + " (Tim’s local time)." + (last ? " Tim last wrote " + fmtMins((now - last.at) / 60000) + " ago." : "");
   if (chat.ledger && Array.isArray(chat.ledger.tasks)) {
     const d = dayOf(now), tt = chat.ledger.tasks.filter(x => x.status === "open" || dayOf(x.set || 0) === d);
-    system += "\n\nTODAY\u2019S LEDGER: " + (tt.map(x => "#" + x.id + " " + x.t + " (due " + stamp(x.due) + (x.status === "open" && x.due < now ? ", OVERDUE" : "") + "): " + x.status).join("; ") || "no tasks yet") + ". Orgasm permission today: " + (chat.ledger.perm && dayOf(chat.ledger.perm.at || 0) === d ? (chat.ledger.perm.allowed ? "allowed" : "denied") : "not decided") + ". (From a wake-up you can't record results; check overdue tasks by asking him, and record them when he replies.)";
+    system += "\n\nTODAY\u2019S LEDGER: " + (tt.map(x => "#" + x.id + " " + (x.kind === "standing" ? "[standing rule] " : "") + x.t + " (" + (x.kind === "standing" ? "until " : "due ") + stamp(x.due) + (x.status === "open" && x.due < now ? ", OVERDUE" : "") + "): " + x.status).join("; ") || "no tasks yet") + ". Orgasm permission today: " + (chat.ledger.perm && dayOf(chat.ledger.perm.at || 0) === d ? (chat.ledger.perm.allowed ? "allowed" : "denied") : "not decided") + ". If he has already reported on a task in the chat, record it with a tag like [RESULT #3 done] (done, late, missed, broken or ended); otherwise ask him about overdue tasks.";
   }
   if (chat.cage && chat.cage.since) system += "\nChastity cage: " + (chat.cage.on ? "ON since " : "OFF since ") + stamp(chat.cage.since) + ".";
   const msgs = [{ role: "system", content: system }].concat(hist.map(m => ({ role: m.who === "me" ? "user" : "assistant", content: (m.who === "me" && m.at ? "[sent " + stamp(m.at) + "] " : "") + m.text })));
@@ -100,7 +100,16 @@ async function runWake(env, w) {
     await env.STORE.put("lastchk", JSON.stringify(c), { expirationTtl: 49 * 3600 });
     done.push("photo check (" + c.cam + " camera) due " + stamp(due));
   }
-  const text = reply.replace(/\[(?:QUIET|WAKE[^\]]*|NOTE:[^\]]*)\]/gi, "").replace(new RegExp(PHOTO.source, "gi"), "").trim();
+  // task results recorded from a wake-up
+  const res = [...reply.matchAll(/\[RESULT\s+#?(\d+)\s+(done|late|missed|broken|ended)\]/gi)];
+  if (res.length) {
+    const c2 = (await env.STORE.get("chat", "json")) || chat;
+    if (c2.ledger && Array.isArray(c2.ledger.tasks)) {
+      for (const m of res) { const x = c2.ledger.tasks.find(t => t.id === +m[1]); if (x) { x.status = m[2].toLowerCase(); done.push("task #" + x.id + " recorded as " + x.status); } }
+      c2.ledger.at = Date.now(); await env.STORE.put("chat", JSON.stringify(c2));
+    }
+  }
+  const text = reply.replace(/\[RESULT[^\]]*\]/gi, "").replace(/\[(?:QUIET|WAKE[^\]]*|NOTE:[^\]]*)\]/gi, "").replace(new RegExp(PHOTO.source, "gi"), "").trim();
 
   // add to the shared chat (re-read it in case a device synced meanwhile)
   const cur = (await env.STORE.get("chat", "json")) || chat;
