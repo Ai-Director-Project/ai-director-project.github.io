@@ -6,7 +6,7 @@ self.addEventListener('push', e => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch (err) {}
   e.waitUntil(self.registration.showNotification(m.title || 'Reminder', {
-    body: m.body || '⏰ Your check-in is due',
+    body: m.body || 'You have a reminder due',
     tag: 'ad-check',
     renotify: true,
     requireInteraction: true,

@@ -85,5 +85,5 @@ export async function duePush(env) {
   const now = await env.STORE.get("pchk", "json");
   if (!now || now.id !== c.id) return; // cancelled or replaced while waiting
   await env.STORE.delete("pchk");
-  await pushAll(env, { title: "Reminder", body: "⏰ Your check-in is due", id: c.id });
+  await pushAll(env, { title: "Reminder", body: "You have a reminder due", id: c.id });
 }

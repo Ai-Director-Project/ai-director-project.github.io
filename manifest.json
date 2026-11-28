@@ -1,13 +1,22 @@
 {
-  "name": "After Dark",
-  "short_name": "After Dark",
+  "name": "Planner",
+  "short_name": "Planner",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#140b10",
-  "theme_color": "#140b10",
+  "background_color": "#eceef2",
+  "theme_color": "#eceef2",
   "icons": [
-    { "src": "icon.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "logo.png", "sizes": "600x600", "type": "image/png", "purpose": "any" }
+    {
+      "src": "icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ]
 }

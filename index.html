@@ -6,7 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="robots" content="noindex,nofollow">
-<title>After Dark</title>
+<title>Planner</title>
+<meta name="apple-mobile-web-app-title" content="Planner">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#140b10">
@@ -193,11 +194,17 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
     </section>
 
     <section>
+      <h3>Face lock</h3>
+      <label class="row"><input type="checkbox" id="lockOn" style="accent-color:var(--rose)"> Lock the app with Face ID</label>
+      <p class="empty" id="lockStat" style="margin-top:6px">Covers the app whenever it has been closed or in the background for more than a minute. One tap and your face (or phone passcode) opens it. Set it up on each device.</p>
+    </section>
+
+    <section>
       <h3>Photo check alerts</h3>
       <label class="row"><input type="checkbox" id="alertOn" style="accent-color:var(--rose)"> Notification when a check is due</label>
       <div class="row" style="margin-top:8px"><button class="btn primary" id="pushGo">Turn on notifications here</button><button class="btn" id="pushTest" hidden>Send a test</button></div>
       <p class="empty" id="pushStat" style="margin-top:6px"></p>
-      <label class="row" style="margin-top:8px"><input type="checkbox" id="buzzOn" style="accent-color:var(--rose)"> Also a short buzz from the toy</label>
+      <label class="row" style="margin-top:8px" hidden><input type="checkbox" id="buzzOn" style="accent-color:var(--rose)"> Also a short buzz from the toy</label>
       <label class="row" style="margin-top:8px">Time to take the photo
         <select id="winSec"><option value="0">No limit</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></label>
       <p class="empty" style="margin-top:6px">Works even if After Dark is closed. Tap the notification and the camera is ready; your time to take the photo starts then. Cancelled when you send the photo or use VOIDLOCK.</p>
@@ -1350,6 +1357,41 @@ if(check)renderCheck();
 sessStatus();
 startLater();
 {const lc=store.get('lastCode',null);if(lc&&lc.code&&Date.now()-lc.at<600000){const d=document.createElement('div');d.className='note keycode';d.style.cssText='font-size:1.3em;font-weight:600;opacity:1';d.textContent='\uD83D\uDD11 Key box code: '+lc.code+'  then #  (one use, until '+new Date(lc.at+6*3600000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+')';chat.appendChild(d);chat.scrollTop=chat.scrollHeight;setTimeout(()=>d.remove(),60000)}}
+</script>
+<div id="faceLock" hidden><div class="fl-ico"></div><div class="fl-name">Planner</div><button id="flBtn">Unlock</button><p id="flMsg"></p><button id="flReset" hidden>Set up Face ID again</button></div>
+<style>
+#faceLock{position:fixed;inset:0;z-index:99999;background:#eceef2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:-apple-system,system-ui,sans-serif;color:#3a3f47}
+#faceLock[hidden]{display:none!important}
+#faceLock .fl-ico{width:84px;height:84px;border-radius:20px;background:url("icon.png") center/cover}
+#faceLock .fl-name{font-size:20px;font-weight:600}
+#faceLock button{font:inherit;font-size:17px;padding:12px 34px;border-radius:12px;border:0;background:#4a6fd0;color:#fff}
+#faceLock #flReset{background:transparent;color:#4a6fd0;font-size:15px}
+#faceLock p{margin:0;font-size:14px;min-height:1.2em;color:#6b717c;text-align:center;padding:0 24px}
+</style>
+<script>
+/* Face lock (29 Nov): a passkey on this device; unlocking needs Face ID / fingerprint or the phone's passcode */
+(function(){
+  const S={get:(k,d)=>{try{const v=localStorage.getItem('fl_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem('fl_'+k,JSON.stringify(v))}catch(e){}}};
+  const el=id=>document.getElementById(id);const ov=el('faceLock'),msg=el('flMsg'),reset=el('flReset'),box=el('lockOn'),stat=el('lockStat');
+  const ok=!!(window.PublicKeyCredential&&navigator.credentials&&window.isSecureContext);
+  const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+  const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  let on=S.get('on',false),cred=S.get('cred',''),hiddenAt=0,fails=0;
+  async function setup(){const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'Planner'},user:{id:rnd(16),name:'Planner',displayName:'Planner'},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000}});
+    cred=b64(c.rawId);S.set('cred',cred)}
+  async function check(){await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:unb64(cred)}],userVerification:'required',timeout:60000}})}
+  function lock(){if(on&&cred){ov.hidden=false;msg.textContent='';document.activeElement&&document.activeElement.blur&&document.activeElement.blur()}}
+  function open(){ov.hidden=true;fails=0;reset.hidden=true}
+  el('flBtn').onclick=async()=>{msg.textContent='';try{await check();open()}catch(e){fails++;msg.textContent='That didn\u2019t work. Tap Unlock to try again.';if(fails>=2)reset.hidden=false}};
+  reset.onclick=async()=>{msg.textContent='';try{await setup();open()}catch(e){msg.textContent='Couldn\u2019t set it up. Try again.'}};
+  if(box){box.checked=on&&!!cred;if(!ok){box.disabled=true;stat.textContent='Face lock isn\u2019t available in this browser.'}
+    box.onchange=async()=>{if(box.checked){try{await setup();on=true;S.set('on',true);stat.textContent='\u2705 Face lock is on for this device.'}catch(e){box.checked=false;stat.textContent='Not turned on (Face ID was cancelled or isn\u2019t available).'}}
+      else{on=false;S.set('on',false);stat.textContent='Face lock is off for this device.'}}}
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){hiddenAt=Date.now();lock()}
+    else if(hiddenAt&&Date.now()-hiddenAt<60000&&!fails&&reset.hidden&&!msg.textContent){ov.hidden=true}});
+  lock();
+})();
 </script>
 </body>
 </html>

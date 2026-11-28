@@ -106,5 +106,5 @@ async function runWake(env, w) {
   cur.history = cur.history.slice(-200);
   cur.updated = Date.now();
   await env.STORE.put("chat", JSON.stringify(cur));
-  if (text) await pushAll(env, { title: "Reminder", body: "💬 You have a new message", id: "msg" });
+  if (text) await pushAll(env, { title: "Reminder", body: "You have 1 new reminder", id: "msg" });
 }
