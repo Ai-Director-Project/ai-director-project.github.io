@@ -113,10 +113,12 @@ export default {
       merged.plan = bp && typeof bp.text === "string" && (+bp.at || 0) > (+(old.plan && old.plan.at) || 0)
         ? { text: bp.text.slice(0, 1500), at: +bp.at || 0 }
         : old.plan;
-      const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage && merged.plan === old.plan;
+      const bl = body.ledger && typeof body.ledger === "object" ? body.ledger : null;
+      merged.ledger = bl && (+bl.at || 0) > (+(old.ledger && old.ledger.at) || 0) ? bl : old.ledger;
+      const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage && merged.plan === old.plan && merged.ledger === old.ledger;
       if (!same) { merged.updated = Date.now(); await env.STORE.put("chat", JSON.stringify(merged)); }
       else merged.updated = old.updated || 0;
-      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, wake: (await env.STORE.get("wake", "json")) || null, chk: (await env.STORE.get("lastchk", "json")) || null });
+      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, wake: (await env.STORE.get("wake", "json")) || null, chk: (await env.STORE.get("lastchk", "json")) || null });
     }
     // Vesper's instructions, kept so the helper can wake her while the app is closed
     if (path === "/sys" && req.method === "PUT") {
