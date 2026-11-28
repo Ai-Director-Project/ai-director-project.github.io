@@ -2,6 +2,8 @@
 // No secrets live in this file. The first device to set a sync code claims it; it is kept in Cloudflare storage.
 import { vapidKeys, pushAll, duePush } from "./push.js";
 const ORIGIN = "https://ai-director-project.github.io";
+// Make.com main scenario ("Grok Director - VOIDLOCK and phone interface")
+const MAIN_HOOK = "https://hook.eu1.make.com/e06iqpjn3y05qtidxbhamyi26tnt4wdb";
 
 // Shared chat: messages from every device (and later from Vesper waking on her own), matched by id, in time order.
 // "cleared" is when the chat was last wiped (new session); anything older is dropped everywhere.
@@ -61,6 +63,25 @@ export default {
       }
       await env.STORE.delete("pair");
       return reply({ code: saved });
+    }
+
+    // Toy commands from the app (replaces the old Make "Toy bridge" scenario, to stay within Make's free plan).
+    // Only toy actions get through; the reset (re-arm after VOIDLOCK) can never be sent this way.
+    if (path === "/toy" && (req.method === "POST" || req.method === "GET")) {
+      const url = new URL(req.url);
+      const form = req.method === "POST" ? await req.formData().catch(() => null) : null;
+      const get = k => String((form && form.get(k)) ?? url.searchParams.get(k) ?? "");
+      const action = get("action");
+      if (!/^(GEMINI_VIBRATE|GEMINI_PATTERN|GEMINI_PRESET|GEMINI_STOP|HUSH_VIBRATE|HUSH_PATTERN|HUSH_STOP|TENERA_VIBRATE|TENERA_PATTERN|TENERA_STOP|VOIDLOCK|GEMINI_CONNECT|SAFETY_STATUS)$/.test(action))
+        return new Response("Accepted", { headers: { ...cors, "Content-Type": "text/plain" } });
+      const out = {};
+      for (const k of ["action", "confirmation", "intensity", "duration_s", "strengths", "interval_ms", "name", "request_id"]) out[k] = get(k);
+      let text;
+      try {
+        const r = await fetch(MAIN_HOOK, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(out) });
+        text = await r.text();
+      } catch (e) { text = '{"success":false,"message":"could not reach Make"}'; }
+      return new Response(text, { headers: { ...cors, "Access-Control-Allow-Origin": "*", "Content-Type": "text/plain" } });
     }
 
     if (!saved || sent !== saved) return reply({ error: "wrong code" }, 401);
