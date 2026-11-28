@@ -1,0 +1,110 @@
+// Vesper's self wake-ups (added 29 Nov 2026).
+// She sets a wake-up from the app (wake_later tool). When it comes round, the helper wakes her even if
+// the app is closed: she sees her instructions and the recent chat, then either writes to Tim (he gets a
+// discreet notification), sets a photo check, sets her next wake-up, or stays quiet.
+// Limits agreed with Tim: no wake-ups 10pm-7am (his time) and at most 8 a day.
+import { pushAll } from "./push.js";
+
+const TZ = "Australia/Hobart";
+const MODEL = "grok-4.20-0309-non-reasoning";
+const QUIET_FROM = 22, QUIET_TO = 7, MAX_PER_DAY = 8;
+const MIN_MS = 10 * 60000, MAX_MS = 48 * 3600000;
+
+const parts = t => Object.fromEntries(new Intl.DateTimeFormat("en-AU", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "numeric", hourCycle: "h23" })
+  .formatToParts(new Date(t)).map(p => [p.type, p.value]));
+const dayOf = t => { const p = parts(t); return p.year + "-" + p.month + "-" + p.day; };
+const hourOf = t => +parts(t).hour;
+const quiet = t => { const h = hourOf(t); return h >= QUIET_FROM || h < QUIET_TO; };
+const stamp = t => new Date(t).toLocaleString("en-AU", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).toLowerCase();
+const fmtMins = m => { m = Math.round(m); if (m < 60) return m + " minutes"; if (m < 1440) return Math.round(m / 6) / 10 + " hours"; return Math.round(m / 144) / 10 + " days"; };
+
+// next allowed moment at or after t: outside quiet hours (plus a little randomness if moved)
+function nextAllowed(t, mustChangeDay) {
+  const startDay = dayOf(t); let moved = false;
+  for (let i = 0; i < 400 && (quiet(t) || (mustChangeDay && dayOf(t) === startDay)); i++) { t += 10 * 60000; moved = true; }
+  return moved ? t + Math.floor(Math.random() * 30 * 60000) : t;
+}
+
+// due time from what Vesper asked for: exact minutes, or a random time in a window
+export function wakeDue(a, now = Date.now()) {
+  let lo = +a.minutes || +a.from_minutes || 0, hi = +a.to_minutes || lo;
+  if (hi < lo) [lo, hi] = [hi, lo];
+  const mins = lo + Math.random() * (hi - lo);
+  const due = now + Math.max(MIN_MS, Math.min(MAX_MS, mins * 60000));
+  return nextAllowed(due, false);
+}
+
+const PHOTO = /\[PHOTO(?:\s+(now|\d{1,4}(?:\.\d+)?))?(?:\s*(h|hr|hrs|hours?|m|min|mins|minutes?)\b)?(?:\s+(front|back))?\s*\]/i;
+const WAKE = /\[WAKE\s+(\d{1,4})(?:\s*-\s*(\d{1,4}))?(?:\s+([^\]]{1,120}))?\]/i;
+
+export async function dueWake(env) {
+  const w = await env.STORE.get("wake", "json");
+  if (!w || !w.due || w.due - Date.now() > 58000) return;
+  const now = Date.now();
+  // quiet hours and daily cap: move it rather than drop it
+  if (quiet(now)) { w.due = nextAllowed(now, false); await env.STORE.put("wake", JSON.stringify(w)); return; }
+  const cnt = (await env.STORE.get("wakecnt", "json")) || {};
+  const today = dayOf(now);
+  if (cnt.day === today && cnt.n >= MAX_PER_DAY) { w.due = nextAllowed(now, true); await env.STORE.put("wake", JSON.stringify(w)); return; }
+  await env.STORE.delete("wake");
+  await env.STORE.put("wakecnt", JSON.stringify({ day: today, n: (cnt.day === today ? cnt.n : 0) + 1 }));
+  await runWake(env, w).catch(e => console.log("wake failed", e && e.message));
+}
+
+async function runWake(env, w) {
+  const key = await env.STORE.get("xai_key");
+  const sys = await env.STORE.get("sys", "json");
+  const chat = (await env.STORE.get("chat", "json")) || { history: [], cleared: 0 };
+  if (!key || !sys || !sys.text) return;
+  const now = Date.now();
+  const hist = (chat.history || []).slice(-20);
+  const mine = hist.filter(m => m.who === "me" && !m.hide && m.at);
+  const last = mine[mine.length - 1];
+  let system = sys.text;
+  system += chat.plan && chat.plan.text ? "\n\nYOUR CURRENT PLAN (written by you, " + stamp(chat.plan.at) + "):\n" + chat.plan.text : "\n\nYOUR CURRENT PLAN: none yet.";
+  system += "\n\nRIGHT NOW it is " + stamp(now) + " (Tim’s local time)." + (last ? " Tim last wrote " + fmtMins((now - last.at) / 60000) + " ago." : "");
+  if (chat.cage && chat.cage.since) system += "\nChastity cage: " + (chat.cage.on ? "ON since " : "OFF since ") + stamp(chat.cage.since) + ".";
+  const msgs = [{ role: "system", content: system }].concat(hist.map(m => ({ role: m.who === "me" ? "user" : "assistant", content: (m.who === "me" && m.at ? "[sent " + stamp(m.at) + "] " : "") + m.text })));
+  msgs.push({ role: "user", content: "[The app: your self wake-up" + (w.note ? " (\"" + w.note + "\")" : "") + " has come round. The app is CLOSED and Tim is not looking at it; this is you reaching out on your own. Look at your plan, the time and where things were left, then decide. You can: write him one short message (he gets a discreet notification and reads it when he opens the app); add [PHOTO 0 front] or [PHOTO 0 back] for a photo check right now (or a number of minutes ahead); add [WAKE 90] or [WAKE 60-180] to set your next wake-up in minutes (a range picks a random moment); You can't use toys or the key box from here. Remember he may not be alone: keep it discreet unless he has said he's private. If there's nothing worth saying, reply with just [QUIET] (you can still add a [WAKE ...]).]" });
+
+  const r = await fetch("https://api.x.ai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+    body: JSON.stringify({ model: MODEL, messages: msgs, max_tokens: 600 })
+  });
+  if (!r.ok) return;
+  const d = await r.json().catch(() => null);
+  const reply = String(d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content || "").trim();
+  if (!reply) return;
+
+  const done = [];
+  // next wake-up
+  const wm = reply.match(WAKE);
+  if (wm) {
+    const due = wakeDue({ from_minutes: +wm[1], to_minutes: wm[2] ? +wm[2] : +wm[1] }, now);
+    await env.STORE.put("wake", JSON.stringify({ due, note: (wm[3] || "").trim().slice(0, 120), at: now }));
+    done.push("next wake-up set for " + stamp(due));
+  }
+  // photo check
+  const pm = reply.match(PHOTO);
+  if (pm) {
+    const n = pm[1] && pm[1].toLowerCase() !== "now" ? +pm[1] : 0;
+    const mins = /^h/i.test(pm[2] || "") ? n * 60 : n;
+    const due = now + Math.max(60000, Math.min(MAX_MS, mins * 60000));
+    const c = { id: "hw-" + now.toString(36) + Math.random().toString(36).slice(2, 6), due, cam: (pm[3] || "front").toLowerCase() === "back" ? "back" : "front", win: 0 };
+    await env.STORE.put("pchk", JSON.stringify(c));
+    await env.STORE.put("lastchk", JSON.stringify(c), { expirationTtl: 49 * 3600 });
+    done.push("photo check (" + c.cam + " camera) due " + stamp(due));
+  }
+  const text = reply.replace(/\[(?:QUIET|WAKE[^\]]*|NOTE:[^\]]*)\]/gi, "").replace(new RegExp(PHOTO.source, "gi"), "").trim();
+
+  // add to the shared chat (re-read it in case a device synced meanwhile)
+  const cur = (await env.STORE.get("chat", "json")) || chat;
+  const id = () => now.toString(36) + Math.random().toString(36).slice(2, 7);
+  cur.history = (cur.history || []).concat([{ id: id(), who: "me", hide: true, at: now, text: "[The app: your self wake-up" + (w.note ? " (\"" + w.note + "\")" : "") + " came round while the app was closed." + (done.length ? " Done: " + done.join("; ") + "." : "") + "]" }]);
+  if (text) cur.history.push({ id: id(), who: "them", at: now + 1, text });
+  cur.history = cur.history.slice(-200);
+  cur.updated = Date.now();
+  await env.STORE.put("chat", JSON.stringify(cur));
+  if (text) await pushAll(env, { title: "Reminder", body: "💬 You have a new message", id: "msg" });
+}

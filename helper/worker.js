@@ -1,6 +1,7 @@
 // After Dark helper: keeps the chat in sync between devices and can hold the Grok key.
 // No secrets live in this file. The first device to set a sync code claims it; it is kept in Cloudflare storage.
 import { vapidKeys, pushAll, duePush } from "./push.js";
+import { dueWake, wakeDue } from "./wake.js";
 const ORIGIN = "https://ai-director-project.github.io";
 // Make.com main scenario ("Grok Director - VOIDLOCK and phone interface")
 const MAIN_HOOK = "https://hook.eu1.make.com/e06iqpjn3y05qtidxbhamyi26tnt4wdb";
@@ -24,7 +25,7 @@ export function mergeChat(a, b) {
 
 export default {
   async scheduled(event, env, ctx) {
-    if (env.STORE) ctx.waitUntil(duePush(env));
+    if (env.STORE) ctx.waitUntil(Promise.all([duePush(env), dueWake(env)]));
   },
   async fetch(req, env, ctx) {
     const cors = {
@@ -115,8 +116,24 @@ export default {
       const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage && merged.plan === old.plan;
       if (!same) { merged.updated = Date.now(); await env.STORE.put("chat", JSON.stringify(merged)); }
       else merged.updated = old.updated || 0;
-      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null });
+      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, wake: (await env.STORE.get("wake", "json")) || null, chk: (await env.STORE.get("lastchk", "json")) || null });
     }
+    // Vesper's instructions, kept so the helper can wake her while the app is closed
+    if (path === "/sys" && req.method === "PUT") {
+      const b = await req.json().catch(() => ({}));
+      if (typeof b.text !== "string" || !b.text.trim()) return reply({ error: "empty" }, 400);
+      await env.STORE.put("sys", JSON.stringify({ text: b.text.slice(0, 300000), at: Date.now() }));
+      return reply({ ok: true });
+    }
+    // her self wake-up: set (minutes, or from_minutes/to_minutes for a random time) or cancel (minutes 0)
+    if (path === "/wake" && req.method === "POST") {
+      const b = await req.json().catch(() => ({}));
+      if (!(+b.minutes || +b.from_minutes || +b.to_minutes)) { await env.STORE.delete("wake"); return reply({ ok: true, wake: null }); }
+      const w = { due: wakeDue(b), note: String(b.note || "").slice(0, 120), at: Date.now() };
+      await env.STORE.put("wake", JSON.stringify(w));
+      return reply({ ok: true, wake: w });
+    }
+    if (path === "/wake" && req.method === "GET") return reply((await env.STORE.get("wake", "json")) || {});
     if (path === "/mem" && req.method === "GET") {
       const data = await env.STORE.get("mem", "json");
       return reply(data || { n: 0, f: [], gone: [] });
