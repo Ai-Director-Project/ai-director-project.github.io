@@ -270,7 +270,7 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
       <div class="row" style="margin-top:8px"><button class="btn" id="vTest">Hear her</button></div>
       <label class="row" style="margin-top:10px" id="vAutoRow"><input type="checkbox" id="vAuto" style="accent-color:var(--rose)"> Send as soon as I stop talking</label>
       <p class="empty" style="margin-top:6px">The speaker next to her name turns her voice on or off in one tap, and stops her mid-sentence. Grok voices use your xAI credit; phone voices are free. She goes quiet when the app is in the background or locked, and on VOIDLOCK.</p>
-      <p class="empty" id="vMicTip" style="margin-top:6px">Double-tap any of her messages to hear it again. To talk instead of typing, tap 🎤 (it takes the place of ➤ while the message box is empty), then tap ■ or just stop talking.</p>
+      <p class="empty" id="vMicTip" style="margin-top:6px">Double-tap any of her messages to hear it again. To talk instead of typing, tap 🎤 (it takes the place of ➤ while the message box is empty), then tap ■ when you’re done (or it sends by itself after 30 seconds of quiet).</p>
     </section>
 
     <section>
@@ -1422,15 +1422,15 @@ async function startGrokRec(){
     if(voice.auto&&!busy)send();else $('input').focus()};
   rec={stop:()=>{if(mr&&mr.state!=='inactive')mr.stop()},abort:()=>{cancelled=true;if(mr&&mr.state!=='inactive')mr.stop()}};
   mr.start(250);wake();micShow();
-  /* stop by itself once he goes quiet after talking (or after 90 seconds); he can always tap ■ */
+  /* stop by itself after 30 seconds of quiet (or after 5 minutes); he can always tap ■ to send sooner */
   const started=Date.now();let heard=false,quietSince=0;
   try{if(!mCtx)throw 0;if(mCtx.state==='suspended')mCtx.resume().catch(()=>{});
     const an=mCtx.createAnalyser();an.fftSize=1024;mCtx.createMediaStreamSource(mStream).connect(an);const buf=new Uint8Array(an.fftSize);
     mTimer=setInterval(()=>{an.getByteTimeDomainData(buf);let sum=0;for(let i=0;i<buf.length;i++){const x=(buf[i]-128)/128;sum+=x*x}
       const lvl=Math.sqrt(sum/buf.length),now=Date.now();
-      if(lvl>0.02){heard=true;quietSince=0}else if(heard){if(!quietSince)quietSince=now;else if(now-quietSince>1800)rec&&rec.stop()}
-      if((!heard&&now-started>15000)||now-started>90000)rec&&rec.stop()},100)}
-  catch(e){mTimer=setTimeout(()=>rec&&rec.stop(),90000)}}
+      if(lvl>0.02){heard=true;quietSince=0}else if(heard){if(!quietSince)quietSince=now;else if(now-quietSince>30000)rec&&rec.stop()}
+      if((!heard&&now-started>30000)||now-started>300000)rec&&rec.stop()},100)}
+  catch(e){mTimer=setTimeout(()=>rec&&rec.stop(),300000)}}
 function startRec(){if(recOn||!SR)return;stopVoice();
   let heard='',err='',guard=null;const base=$('input').value.trim();
   try{rec=new SR()}catch(e){toast('Talking isn’t available here. Use the keyboard’s mic instead.');return}
