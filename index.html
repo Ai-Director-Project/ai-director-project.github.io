@@ -74,6 +74,7 @@ header{display:flex;align-items:center;gap:12px;padding-block:12px;padding-top:c
 .vbtn.speaking{animation:vpulse 1.1s ease-in-out infinite}
 .send.listening{background:var(--danger);animation:vpulse 1.1s ease-in-out infinite}
 @keyframes vpulse{50%{opacity:.45}}
+.msg.them{touch-action:manipulation}
 @media (prefers-reduced-motion:reduce){.vbtn.speaking,.send.listening{animation:none}}
 .lockbar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 16px;background:rgba(90,20,30,.85);border-top:1px solid var(--line);font-size:14px}
 .checkcard{align-self:stretch;background:rgba(40,16,26,.85);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
@@ -269,7 +270,7 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
       <div class="row" style="margin-top:8px"><button class="btn" id="vTest">Hear her</button></div>
       <label class="row" style="margin-top:10px" id="vAutoRow"><input type="checkbox" id="vAuto" style="accent-color:var(--rose)"> Send as soon as I stop talking</label>
       <p class="empty" style="margin-top:6px">The speaker next to her name turns her voice on or off in one tap, and stops her mid-sentence. Grok voices use your xAI credit; phone voices are free. She goes quiet when the app is in the background or locked, and on VOIDLOCK.</p>
-      <p class="empty" id="vMicTip" style="margin-top:6px">To talk instead of typing, tap 🎤 (it takes the place of ➤ while the message box is empty), then tap ■ or just stop talking.</p>
+      <p class="empty" id="vMicTip" style="margin-top:6px">Double-tap any of her messages to hear it again. To talk instead of typing, tap 🎤 (it takes the place of ➤ while the message box is empty), then tap ■ or just stop talking.</p>
     </section>
 
     <section>
@@ -1366,6 +1367,12 @@ $('vSpeed').oninput=e=>{voice.speed=+e.target.value;saveVoice()};
 $('vAuto').onchange=e=>{voice.auto=e.target.checked;saveVoice()};
 $('vTest').onclick=()=>{if(b_speaking()){stopVoice();return}speak('There you are. Can you hear me properly now? Good. From now on, you listen when I talk.',true)};
 $('openSettings').addEventListener('click',()=>{loadGrokVoices();fillVoices()});
+/* double-tap one of her messages to hear it again (works even with her voice switched off); double-tap while she talks to stop */
+let lastTapEl=null,lastTapAt=0;
+chat.addEventListener('click',e=>{const m=e.target.closest('.msg.them');if(!m||m.classList.contains('typing'))return;
+  const now=Date.now();if(m===lastTapEl&&now-lastTapAt<400){lastTapEl=null;e.preventDefault();
+    if(b_speaking()){stopVoice();return}const tx=m.textContent;if(!speakable(tx)){toast('Nothing to read in that one');return}speak(tx,true);return}
+  lastTapEl=m;lastTapAt=now});
 
 /* talking instead of typing (the phone turns speech into text; nothing is recorded or kept) */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
