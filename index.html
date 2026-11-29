@@ -69,6 +69,12 @@ header{display:flex;align-items:center;gap:12px;padding-block:12px;padding-top:c
 .lafrow span{width:58px;color:var(--ink-soft)}
 .lafrow input{flex:1}
 .lafrow b{width:22px;text-align:right}
+.vbtn{background:none;border:none;color:var(--ink-soft);font-size:15px;line-height:1;padding:4px;margin:-4px 0;cursor:pointer;border-radius:50%}
+.vbtn.on{color:var(--ink)}
+.vbtn.speaking{animation:vpulse 1.1s ease-in-out infinite}
+.send.listening{background:var(--danger);animation:vpulse 1.1s ease-in-out infinite}
+@keyframes vpulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.vbtn.speaking,.send.listening{animation:none}}
 .lockbar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 16px;background:rgba(90,20,30,.85);border-top:1px solid var(--line);font-size:14px}
 .checkcard{align-self:stretch;background:rgba(40,16,26,.85);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
 .checkcard.ready{border-color:var(--rose)}
@@ -131,7 +137,7 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
   <header>
     <button class="avatar" id="avatar" aria-label="Photos on or off" style="border:none;padding:0">A</button>
     <div class="who">
-      <h1 id="name">Vesper</h1>
+      <div style="display:flex;align-items:center;gap:6px"><h1 id="name">Vesper</h1><button class="vbtn" id="voiceBtn" aria-label="Her voice on or off">🔇</button></div>
       <p id="status">Connecting…</p><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p>
     </div>
     <button class="iconbtn" id="sessBtn" aria-label="Session settings">♡</button>
@@ -253,6 +259,17 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
       <input id="apiKey" class="btn" type="password" autocomplete="off" placeholder="Paste your xAI API key" style="width:100%;box-sizing:border-box">
       <div class="row" style="margin-top:8px"><button class="btn" id="keyShow">Show</button><button class="btn" id="keyCopy">Copy key</button></div>
       <p class="empty" style="margin-top:6px">Saved on this phone only.</p>
+    </section>
+
+    <section>
+      <h3>Her voice</h3>
+      <label class="row"><input type="checkbox" id="vOn" style="accent-color:var(--rose)"> Read her messages out loud</label>
+      <label class="row" style="margin-top:8px">Voice <select id="vId" style="flex:1;min-width:0"></select></label>
+      <label class="row" style="margin-top:8px">Speed <input type="range" id="vSpeed" min="0.7" max="1.4" step="0.05" style="flex:1"><b id="vSpeedL" style="width:44px;text-align:right;font-weight:500"></b></label>
+      <div class="row" style="margin-top:8px"><button class="btn" id="vTest">Hear her</button></div>
+      <label class="row" style="margin-top:10px" id="vAutoRow"><input type="checkbox" id="vAuto" style="accent-color:var(--rose)"> Send as soon as I stop talking</label>
+      <p class="empty" style="margin-top:6px">The speaker next to her name turns her voice on or off in one tap, and stops her mid-sentence. Grok voices use your xAI credit; phone voices are free. She goes quiet when the app is in the background or locked, and on VOIDLOCK.</p>
+      <p class="empty" id="vMicTip" style="margin-top:6px">To talk instead of typing, tap 🎤 (it takes the place of ➤ while the message box is empty), then tap ■ or just stop talking.</p>
     </section>
 
     <section>
@@ -1142,7 +1159,7 @@ async function askGrok(extra,fast){
   const tr=store.get('train',false);
   const msgs=[{role:'system',content:(tr?TRAIN_RULES+'\n\n(Her normal character, for reference only while training:)\n':'')+(persona||DEFAULT_PERSONA)+(tr?'':CORE+EXAMPLES)+memPrompt()+collPrompt()+sessPrompt()+(tr?TRAIN_RULES:'')}].concat(history.slice(-KEEP).map(m=>({role:m.who==='me'?'user':'assistant',content:(m.who==='me'&&m.at?'[sent '+stamp(m.at)+'] ':'')+m.text})));
   if(!tr)upSys(msgs[0].content);
-  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText())+nowText()+'\n'+cageText();
+  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText())+nowText()+voiceText()+'\n'+cageText();
   if(extra)msgs.push(extra);
   let useTools=true;
   const call=async model=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),90000);try{return await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model,messages:msgs,max_tokens:model===THINK_MODEL?8000:600,...(model===THINK_MODEL?{reasoning_effort:'low'}:{}),...(useTools?{tools:TOOLS,tool_choice:'auto'}:{})})})}catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
@@ -1259,7 +1276,7 @@ function handleReply(t,reply){
   runToyTags(reply);
   scheduleTags(reply);
   saveNotes(reply);
-
+  if(!quiet)speak(reply);
 }
 async function send(){
   const v=$('input').value.trim(); if(!v||busy)return;
@@ -1270,6 +1287,104 @@ async function send(){
   try{handleReply(t,await askGrok())}catch(e){t.remove(); markLatest(); note(e&&e.msg?e.msg:'Couldn’t reach Grok. Check your internet and try again.',e&&e.link)}
   busy=false; chat.scrollTop=chat.scrollHeight;
 }
+
+/* voice: her replies read out loud (a Grok voice from xAI, or the phone's own free voice), and talking to her instead of typing */
+const GROK_VOICES=[['eve','Eve'],['ara','Ara'],['rex','Rex'],['sal','Sal'],['leo','Leo']];
+let voice=Object.assign({on:false,id:'eve',speed:1,auto:true},store.get('voice',{}));
+let grokVoices=GROK_VOICES.slice(),vSeq=0,vUrl=null,vUnlocked=false,vWarned=false;
+const vAudio=new Audio();vAudio.preload='auto';vAudio.setAttribute('playsinline','');
+const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+const hasPhoneVoice=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);
+function saveVoice(){store.set('voice',voice);showVoice()}
+/* phones only let a page make sound after a tap, so the first tap anywhere quietly unlocks the speaker for later replies */
+function vUnlock(){if(vUnlocked)return;vUnlocked=true;
+  try{vAudio.muted=true;vAudio.src=SILENT;const p=vAudio.play();const back=()=>{vAudio.muted=false};if(p)p.then(back,()=>{back();vUnlocked=false});else back()}catch(e){vAudio.muted=false;vUnlocked=false}
+  try{if(hasPhoneVoice){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}}
+document.addEventListener('pointerdown',vUnlock,{capture:true});
+function setSpeaking(on){$('voiceBtn').classList.toggle('speaking',!!on)}
+function stopVoice(){vSeq++;try{vAudio.pause()}catch(e){}try{if(hasPhoneVoice)speechSynthesis.cancel()}catch(e){}setSpeaking(false)}
+vAudio.onended=vAudio.onerror=()=>setSpeaking(false);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()});
+/* only the words: no tags, emojis, markdown or her "(because of ...)" footnote */
+function speakable(t){return clean(t).replace(/\((?:because of|Grok)[^)]*\)\s*$/i,'').replace(/\[[^\]]*\]/g,'')
+  .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu,'').replace(/[*_~#`>|]/g,'').replace(/\s{2,}/g,' ').replace(/\s+([.,!?;:])/g,'$1').trim()}
+function voiceText(){return voice.on?'\nVOICE: Tim has your voice switched on, so every message you write is also read out loud to him in your voice. Write so it sounds good spoken: natural sentences, no emojis, asterisks, symbols or lists.':''}
+async function xaiSpeech(text){
+  const go=async fmt=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),30000);
+    try{return await fetch('https://api.x.ai/v1/tts',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
+      body:JSON.stringify({text,voice_id:voice.id||'eve',language:'en',...(fmt?{output_format:{codec:'mp3',sample_rate:44100,bit_rate:128000}}:{})})})}
+    catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
+  let r=await go(true);if(r.status===400||r.status===422)r=await go(false);
+  if(!r.ok)throw {msg:r.status?(r.status===401||r.status===403?'xAI didn’t accept the key, or your credit has run out':'xAI error '+r.status):'no connection'};
+  const ct=(r.headers.get('content-type')||'').toLowerCase();
+  if(ct.includes('json')){const j=await r.json();const b64=j.audio||j.data||(j.output&&j.output.audio);if(!b64||typeof b64!=='string')throw {msg:'no audio came back'};
+    const bin=atob(b64.replace(/^data:[^,]*,/,''));const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return new Blob([u8],{type:'audio/mpeg'})}
+  const b=await r.blob();if(!b.size)throw {msg:'no audio came back'};return /^audio\//.test(b.type)?b:new Blob([b],{type:'audio/mpeg'})}
+function phoneVoices(){if(!hasPhoneVoice)return [];return speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang))}
+function pickPhoneVoice(){const vs=phoneVoices(),want=String(voice.id).replace(/^phone:/,'');
+  return vs.find(v=>v.name===want)||vs.find(v=>/samantha|karen|serena|moira|tessa|catherine|female|zira|libby|sonia/i.test(v.name))||vs[0]||null}
+function phoneSpeak(tx,my){if(!hasPhoneVoice){setSpeaking(false);return}
+  const u=new SpeechSynthesisUtterance(tx);const v=pickPhoneVoice();if(v){u.voice=v;u.lang=v.lang}else u.lang='en-AU';u.rate=voice.speed||1;
+  u.onend=u.onerror=()=>{if(my===vSeq)setSpeaking(false)};setSpeaking(true);speechSynthesis.speak(u)}
+async function speak(reply,force){
+  if(!voice.on&&!force)return;if(document.hidden)return;const fl=$('faceLock');if(fl&&!fl.hidden)return;
+  const tx=speakable(reply).slice(0,2500);if(!tx)return;
+  stopVoice();const my=vSeq;
+  if(!String(voice.id).startsWith('phone:')&&apiKey){setSpeaking(true);
+    try{const blob=await xaiSpeech(tx);if(my!==vSeq)return;
+      if(vUrl)URL.revokeObjectURL(vUrl);vUrl=URL.createObjectURL(blob);vAudio.muted=false;vAudio.src=vUrl;vAudio.playbackRate=voice.speed||1;await vAudio.play();return}
+    catch(e){if(my!==vSeq)return;setSpeaking(false);
+      if(e&&e.name==='NotAllowedError'){toast('Tap the screen once so she can speak');return}
+      if(!hasPhoneVoice){toast('Her voice didn’t load ('+(e&&e.msg||'error')+')');return}
+      if(!vWarned){vWarned=true;note('Her Grok voice didn’t load ('+(e&&e.msg||'error')+'), so the phone’s voice is reading for now.')}}}
+  phoneSpeak(tx,my)}
+function fillVoices(){const sel=$('vId');sel.textContent='';
+  const g1=document.createElement('optgroup');g1.label='Grok voices (xAI credit)';
+  grokVoices.forEach(([id,name])=>{const o=document.createElement('option');o.value=id;o.textContent=name;g1.appendChild(o)});sel.appendChild(g1);
+  const pv=phoneVoices();if(pv.length){const g2=document.createElement('optgroup');g2.label='This phone’s voices (free)';
+    pv.forEach(v=>{const o=document.createElement('option');o.value='phone:'+v.name;o.textContent=v.name;g2.appendChild(o)});sel.appendChild(g2)}
+  if(![...sel.options].some(o=>o.value===voice.id)){const o=document.createElement('option');o.value=voice.id;o.textContent=String(voice.id).replace(/^phone:/,'');sel.appendChild(o)}
+  sel.value=voice.id}
+let voicesAsked=false;
+async function loadGrokVoices(){if(voicesAsked||!apiKey)return;voicesAsked=true;
+  try{const r=await fetch('https://api.x.ai/v1/tts/voices',{headers:{'Authorization':'Bearer '+apiKey}});if(!r.ok){voicesAsked=false;return}
+    const j=await r.json();const list=Array.isArray(j)?j:(j.voices||j.data||[]);
+    const got=list.map(v=>typeof v==='string'?[v,v]:[v.voice_id||v.id,v.name||v.display_name||v.voice_id||v.id]).filter(v=>v[0]);
+    if(got.length){const seen=new Set(got.map(v=>v[0]));grokVoices=got.map(([id,n])=>[id,n.charAt(0).toUpperCase()+n.slice(1)]).concat(GROK_VOICES.filter(v=>!seen.has(v[0])));fillVoices()}}
+  catch(e){voicesAsked=false}}
+if(hasPhoneVoice)speechSynthesis.onvoiceschanged=fillVoices;
+function showVoice(){const b=$('voiceBtn');b.textContent=voice.on?'🔊':'🔇';b.classList.toggle('on',voice.on);b.setAttribute('aria-pressed',voice.on?'true':'false');
+  $('vOn').checked=voice.on;$('vSpeed').value=voice.speed;$('vSpeedL').textContent=(+voice.speed).toFixed(2).replace(/0$/,'')+'×';$('vAuto').checked=voice.auto}
+$('voiceBtn').onclick=()=>{if(b_speaking()){stopVoice();return}voice.on=!voice.on;saveVoice();if(!voice.on)stopVoice();
+  toast(voice.on?'Her voice is on. Headphones if anyone’s near.':'Her voice is off')};
+function b_speaking(){return $('voiceBtn').classList.contains('speaking')}
+$('vOn').onchange=e=>{voice.on=e.target.checked;saveVoice();if(!voice.on)stopVoice()};
+$('vId').onchange=e=>{voice.id=e.target.value;vWarned=false;saveVoice()};
+$('vSpeed').oninput=e=>{voice.speed=+e.target.value;saveVoice()};
+$('vAuto').onchange=e=>{voice.auto=e.target.checked;saveVoice()};
+$('vTest').onclick=()=>{if(b_speaking()){stopVoice();return}speak('There you are. Can you hear me properly now? Good. From now on, you listen when I talk.',true)};
+$('openSettings').addEventListener('click',()=>{loadGrokVoices();fillVoices()});
+
+/* talking instead of typing (the phone turns speech into text; nothing is recorded or kept) */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,recOn=false;
+function micShow(){const s=$('send');const mic=SR&&!recOn&&!$('input').value.trim();
+  s.textContent=recOn?'■':mic?'🎤':'➤';s.classList.toggle('listening',recOn);s.setAttribute('aria-label',recOn?'Stop listening':mic?'Talk instead of typing':'Send')}
+function startRec(){if(recOn||!SR)return;stopVoice();
+  let heard='',err='';const base=$('input').value.trim();
+  try{rec=new SR()}catch(e){toast('Talking isn’t available here. Use the keyboard’s mic instead.');return}
+  rec.lang=/^en/i.test(navigator.language||'')?navigator.language:'en-AU';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
+  rec.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;heard=t.trim();$('input').value=(base?base+' ':'')+heard;autosize()};
+  rec.onerror=e=>{err=e.error||'error'};
+  rec.onend=()=>{recOn=false;rec=null;autosize();
+    if(err==='not-allowed'||err==='service-not-allowed'){toast('The phone blocked the mic for this app. Allow it in Settings, or use the keyboard’s mic.');return}
+    if(err==='aborted')return;
+    if(err&&err!=='no-speech'){toast('Didn’t catch that ('+err+'). Try again or type.');return}
+    if(!heard){toast('Didn’t hear anything');return}
+    if(voice.auto)send();else $('input').focus()};
+  try{rec.start();recOn=true;wake();micShow()}catch(e){rec=null;toast('Couldn’t start the mic. Try again.')}}
+if(!SR){$('vAutoRow').hidden=true;$('vMicTip').textContent='Talking instead of typing isn’t supported in this browser; the keyboard’s own mic button still works.'}
+showVoice();fillVoices();micShow();
 
 /* photo checks */
 let check=store.get('check',null), checkCard=null, tick=null, checkSetAt=store.get('checkSetAt',0), visSince=Date.now();
@@ -1339,8 +1454,8 @@ $('camBtn').onclick=()=>{if(check&&check.due<=Date.now()){openCam(check.cam);ret
 $('camMenu').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('camMenu').hidden=true;if(b.dataset.cam==='library'){if(!apiKey){toast('Add your Grok key in ☰ first');return}$('camLib').click();return}openCam(b.dataset.cam)});
 if(check)renderCheck();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&check)renderCheck()});
-function autosize(){const i=$('input');i.style.height='auto';i.style.height=Math.min(i.scrollHeight,120)+'px'}
-$('send').onclick=send;
+function autosize(){const i=$('input');i.style.height='auto';i.style.height=Math.min(i.scrollHeight,120)+'px';try{micShow()}catch(e){}}
+$('send').onclick=()=>{if(recOn){rec&&rec.stop();return}if(SR&&!$('input').value.trim()&&!busy){startRec();return}send()};
 $('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
 $('input').addEventListener('input',autosize);
 $('keyShow').onclick=()=>{const i=$('apiKey');const sh=i.type==='password';i.type=sh?'text':'password';$('keyShow').textContent=sh?'Hide':'Show'};
@@ -1350,7 +1465,7 @@ $('persona').value=persona;
 $('persona').oninput=e=>{persona=e.target.value;store.set('persona',persona)};
 let rpArmed=false;$('resetPersona').onclick=()=>{if(!rpArmed){rpArmed=true;$('resetPersona').textContent='Tap again to replace with basic';setTimeout(()=>{rpArmed=false;$('resetPersona').textContent='Reset to basic'},3000);return}rpArmed=false;$('resetPersona').textContent='Reset to basic';persona=DEFAULT_PERSONA;$('persona').value=persona;store.set('persona',persona);toast('Basic character restored')};
 $('newChat').onclick=()=>{$('sheet').hidden=true;openSess(true)};
-$('void').onclick=async()=>{if(check)clearCheck();clearLater();note('VOIDLOCK sent…');
+$('void').onclick=async()=>{stopVoice();if(recOn&&rec)rec.abort();if(check)clearCheck();clearLater();note('VOIDLOCK sent…');
   const r=await toyCall({action:'VOIDLOCK'});const ok=toyOk(r)||(r&&r.lock_write_confirmed);
   logToy('VOIDLOCK used: everything stopped and locked');locked=true;store.set('locked',true);showLock();
   note(ok?'🔒 VOIDLOCK: toys stopped and locked. Tap Unlock when you\u2019re ready.':'⚠️ VOIDLOCK sent, but not confirmed ('+toyWhy(r)+'). Use the off buttons or Lovense Remote too.');
