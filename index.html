@@ -1289,8 +1289,10 @@ async function send(){
 }
 
 /* voice: her replies read out loud (a Grok voice from xAI, or the phone's own free voice), and talking to her instead of typing */
-const GROK_VOICES=[['eve','Eve'],['ara','Ara'],['rex','Rex'],['sal','Sal'],['leo','Leo']];
-let voice=Object.assign({on:false,id:'eve',speed:1,auto:true},store.get('voice',{}));
+const GROK_VOICES=[['ara','Ara (warm, the default)'],['eve','Eve'],['rex','Rex'],['sal','Sal'],['leo','Leo']];
+let voice=Object.assign({on:false,id:'ara',speed:0.9,auto:true},store.get('voice',{}));
+/* first default was the upbeat Eve; move to the warmer Ara (and a slower pace) unless Tim picked a voice himself */
+if(!voice.picked&&voice.id==='eve'){voice.id='ara';if(voice.speed===1)voice.speed=0.9;store.set('voice',voice)}
 let grokVoices=GROK_VOICES.slice(),vSeq=0,vUrl=null,vUnlocked=false,vWarned=false;
 const vAudio=new Audio();vAudio.preload='auto';vAudio.setAttribute('playsinline','');
 const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
@@ -1312,7 +1314,7 @@ function voiceText(){return voice.on?'\nVOICE: Tim has your voice switched on, s
 async function xaiSpeech(text){
   const go=async fmt=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),30000);
     try{return await fetch('https://api.x.ai/v1/tts',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
-      body:JSON.stringify({text,voice_id:voice.id||'eve',language:'en',...(fmt?{output_format:{codec:'mp3',sample_rate:44100,bit_rate:128000}}:{})})})}
+      body:JSON.stringify({text,voice_id:voice.id||'ara',language:'en',...(fmt?{output_format:{codec:'mp3',sample_rate:44100,bit_rate:128000}}:{})})})}
     catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
   let r=await go(true);if(r.status===400||r.status===422)r=await go(false);
   if(!r.ok)throw {msg:r.status?(r.status===401||r.status===403?'xAI didn’t accept the key, or your credit has run out':'xAI error '+r.status):'no connection'};
@@ -1359,7 +1361,7 @@ $('voiceBtn').onclick=()=>{if(b_speaking()){stopVoice();return}voice.on=!voice.o
   toast(voice.on?'Her voice is on. Headphones if anyone’s near.':'Her voice is off')};
 function b_speaking(){return $('voiceBtn').classList.contains('speaking')}
 $('vOn').onchange=e=>{voice.on=e.target.checked;saveVoice();if(!voice.on)stopVoice()};
-$('vId').onchange=e=>{voice.id=e.target.value;vWarned=false;saveVoice()};
+$('vId').onchange=e=>{voice.id=e.target.value;voice.picked=true;vWarned=false;saveVoice()};
 $('vSpeed').oninput=e=>{voice.speed=+e.target.value;saveVoice()};
 $('vAuto').onchange=e=>{voice.auto=e.target.checked;saveVoice()};
 $('vTest').onclick=()=>{if(b_speaking()){stopVoice();return}speak('There you are. Can you hear me properly now? Good. From now on, you listen when I talk.',true)};
