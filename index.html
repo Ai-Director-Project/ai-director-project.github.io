@@ -1311,7 +1311,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()
 /* only the words: no tags, emojis, markdown or her "(because of ...)" footnote */
 function speakable(t){return clean(t).replace(/\((?:because of|Grok)[^)]*\)\s*$/i,'').replace(/\[[^\]]*\]/g,'')
   .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu,'').replace(/[*_~#`>|]/g,'').replace(/\s{2,}/g,' ').replace(/\s+([.,!?;:])/g,'$1').trim()}
-function voiceText(){return voice.on?'\nVOICE: Tim has your voice switched on, so every message you write is also read out loud to him in your voice. Write so it sounds good spoken: natural sentences, no emojis, asterisks, symbols or lists.':''}
+function voiceText(){return voice.on?'\nVOICE: Tim has your voice switched on, so every message you write is also read out loud to him in your voice. Write so it sounds good spoken: natural sentences, no emojis, asterisks, symbols or lists. Keep your usual length.':''}
 async function xaiSpeech(text){
   const go=async fmt=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),30000);
     try{return await fetch('https://api.x.ai/v1/tts',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
@@ -1374,25 +1374,79 @@ chat.addEventListener('click',e=>{const m=e.target.closest('.msg.them');if(!m||m
     if(b_speaking()){stopVoice();return}const tx=m.textContent;if(!speakable(tx)){toast('Nothing to read in that one');return}speak(tx,true);return}
   lastTapEl=m;lastTapAt=now});
 
-/* talking instead of typing (the phone turns speech into text; nothing is recorded or kept) */
+/* talking instead of typing: records what Tim says and has xAI turn it into text (the phone's own speech-to-text is the fallback; it often doesn't work in home-screen apps on iPhone). The recording is never saved. */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,recOn=false;
-function micShow(){const s=$('send');const mic=SR&&!recOn&&!$('input').value.trim();
-  s.textContent=recOn?'■':mic?'🎤':'➤';s.classList.toggle('listening',recOn);s.setAttribute('aria-label',recOn?'Stop listening':mic?'Talk instead of typing':'Send')}
+const canRecord=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
+let rec=null,recOn=false,transcribing=false,grokSttBroken=false;
+let mr=null,mStream=null,mCtx=null,mTimer=null;
+function canTalk(){return (canRecord&&apiKey&&!grokSttBroken)||!!SR}
+function micShow(){const s=$('send');const mic=canTalk()&&!recOn&&!transcribing&&!$('input').value.trim();
+  s.textContent=transcribing?'…':recOn?'■':mic?'🎤':'➤';s.classList.toggle('listening',recOn);
+  s.setAttribute('aria-label',transcribing?'Turning your words into text':recOn?'Stop listening':mic?'Talk instead of typing':'Send')}
+function startTalk(){if(recOn||transcribing)return;stopVoice();if(canRecord&&apiKey&&!grokSttBroken)startGrokRec();else startRec()}
+function endStream(){clearInterval(mTimer);clearTimeout(mTimer);mTimer=null;
+  try{mStream&&mStream.getTracks().forEach(t=>t.stop())}catch(e){}mStream=null;try{mCtx&&mCtx.close()}catch(e){}mCtx=null}
+async function xaiTranscribe(blob){
+  const ext=/mp4|m4a|aac/.test(blob.type)?'m4a':/ogg/.test(blob.type)?'ogg':/wav/.test(blob.type)?'wav':'webm';
+  const fd=new FormData();fd.append('file',blob,'voice.'+ext);
+  const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),45000);let r;
+  try{r=await fetch('https://api.x.ai/v1/stt',{method:'POST',signal:ac.signal,headers:{'Authorization':'Bearer '+apiKey},body:fd})}
+  catch(e){throw {msg:'no connection'}}finally{clearTimeout(tm)}
+  if(!r.ok)throw {msg:r.status===401||r.status===403?'xAI didn’t accept the key, or your credit has run out':'xAI error '+r.status,status:r.status};
+  const j=await r.json().catch(()=>({}));
+  let t=j.text||j.transcript||(j.result&&(j.result.text||j.result.transcript))||'';
+  if(!t){const segs=j.segments||j.results||j.utterances||(j.result&&j.result.segments)||[];if(Array.isArray(segs))t=segs.map(x=>x&&(x.text||x.transcript)||'').join(' ')}
+  return String(t||'').replace(/\s+/g,' ').trim()}
+async function startGrokRec(){
+  /* the level meter must be created inside the tap, or iPhone keeps it silent */
+  const AC=window.AudioContext||window.webkitAudioContext;try{mCtx=AC?new AC():null}catch(e){mCtx=null}
+  recOn=true;micShow();
+  try{mStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+  catch(e){recOn=false;endStream();micShow();toast(e&&e.name==='NotAllowedError'?'The phone blocked the mic for this app. Allow the microphone for it in Settings, then try again.':'Couldn’t open the mic. Try again.');return}
+  const type=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+  try{mr=new MediaRecorder(mStream,type?{mimeType:type}:undefined)}catch(e){recOn=false;endStream();micShow();toast('Couldn’t start recording. Try again.');return}
+  const chunks=[];let cancelled=false;
+  mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  mr.onstop=async()=>{endStream();recOn=false;rec=null;
+    if(cancelled){micShow();return}
+    const blob=new Blob(chunks,{type:(mr&&mr.mimeType)||type||'audio/mp4'});
+    if(blob.size<1000){micShow();toast('Didn’t hear anything');return}
+    transcribing=true;micShow();let text='';
+    try{text=await xaiTranscribe(blob)}
+    catch(e){transcribing=false;micShow();
+      if(e&&(e.status===404||e.status===405)&&SR){grokSttBroken=true;toast('xAI couldn’t turn that into text, so the phone’s own listening will be used next time.');return}
+      toast('Couldn’t turn that into text ('+(e&&e.msg||'error')+'). Try again or type.');return}
+    transcribing=false;
+    if(!text){micShow();toast('Didn’t catch that. Try again.');return}
+    const base=$('input').value.trim();$('input').value=(base?base+' ':'')+text;autosize();
+    if(voice.auto&&!busy)send();else $('input').focus()};
+  rec={stop:()=>{if(mr&&mr.state!=='inactive')mr.stop()},abort:()=>{cancelled=true;if(mr&&mr.state!=='inactive')mr.stop()}};
+  mr.start(250);wake();micShow();
+  /* stop by itself once he goes quiet after talking (or after 90 seconds); he can always tap ■ */
+  const started=Date.now();let heard=false,quietSince=0;
+  try{if(!mCtx)throw 0;if(mCtx.state==='suspended')mCtx.resume().catch(()=>{});
+    const an=mCtx.createAnalyser();an.fftSize=1024;mCtx.createMediaStreamSource(mStream).connect(an);const buf=new Uint8Array(an.fftSize);
+    mTimer=setInterval(()=>{an.getByteTimeDomainData(buf);let sum=0;for(let i=0;i<buf.length;i++){const x=(buf[i]-128)/128;sum+=x*x}
+      const lvl=Math.sqrt(sum/buf.length),now=Date.now();
+      if(lvl>0.02){heard=true;quietSince=0}else if(heard){if(!quietSince)quietSince=now;else if(now-quietSince>1800)rec&&rec.stop()}
+      if((!heard&&now-started>15000)||now-started>90000)rec&&rec.stop()},100)}
+  catch(e){mTimer=setTimeout(()=>rec&&rec.stop(),90000)}}
 function startRec(){if(recOn||!SR)return;stopVoice();
-  let heard='',err='';const base=$('input').value.trim();
+  let heard='',err='',guard=null;const base=$('input').value.trim();
   try{rec=new SR()}catch(e){toast('Talking isn’t available here. Use the keyboard’s mic instead.');return}
   rec.lang=/^en/i.test(navigator.language||'')?navigator.language:'en-AU';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
   rec.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;heard=t.trim();$('input').value=(base?base+' ':'')+heard;autosize()};
   rec.onerror=e=>{err=e.error||'error'};
-  rec.onend=()=>{recOn=false;rec=null;autosize();
-    if(err==='not-allowed'||err==='service-not-allowed'){toast('The phone blocked the mic for this app. Allow it in Settings, or use the keyboard’s mic.');return}
+  rec.onend=()=>{clearTimeout(guard);recOn=false;rec=null;autosize();
+    if(err==='not-allowed'||err==='service-not-allowed'){toast('The phone blocked the mic for this app. Use the keyboard’s mic instead.');return}
     if(err==='aborted')return;
     if(err&&err!=='no-speech'){toast('Didn’t catch that ('+err+'). Try again or type.');return}
     if(!heard){toast('Didn’t hear anything');return}
-    if(voice.auto)send();else $('input').focus()};
-  try{rec.start();recOn=true;wake();micShow()}catch(e){rec=null;toast('Couldn’t start the mic. Try again.')}}
-if(!SR){$('vAutoRow').hidden=true;$('vMicTip').textContent='Talking instead of typing isn’t supported in this browser; the keyboard’s own mic button still works.'}
+    if(voice.auto&&!busy)send();else $('input').focus()};
+  /* the phone's listening can hang without a word in home-screen apps; give up after 12 quiet seconds */
+  guard=setTimeout(()=>{if(recOn&&!heard&&rec){try{rec.abort()}catch(e){}recOn=false;rec=null;autosize();toast('The phone’s listening isn’t working here. Use the keyboard’s mic instead.')}},12000);
+  try{rec.start();recOn=true;wake();micShow()}catch(e){clearTimeout(guard);rec=null;toast('Couldn’t start the mic. Try again.')}}
+if(!canRecord&&!SR){$('vAutoRow').hidden=true;$('vMicTip').textContent='Talking instead of typing isn’t supported in this browser; the keyboard’s own mic button still works.'}
 showVoice();fillVoices();micShow();
 
 /* photo checks */
@@ -1464,12 +1518,12 @@ $('camMenu').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('camMenu').h
 if(check)renderCheck();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&check)renderCheck()});
 function autosize(){const i=$('input');i.style.height='auto';i.style.height=Math.min(i.scrollHeight,120)+'px';try{micShow()}catch(e){}}
-$('send').onclick=()=>{if(recOn){rec&&rec.stop();return}if(SR&&!$('input').value.trim()&&!busy){startRec();return}send()};
+$('send').onclick=()=>{if(transcribing)return;if(recOn){rec&&rec.stop();return}if(canTalk()&&!$('input').value.trim()&&!busy){startTalk();return}send()};
 $('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
 $('input').addEventListener('input',autosize);
 $('keyShow').onclick=()=>{const i=$('apiKey');const sh=i.type==='password';i.type=sh?'text':'password';$('keyShow').textContent=sh?'Hide':'Show'};
 $('keyCopy').onclick=async()=>{if(!apiKey){toast('No key saved yet');return}try{await navigator.clipboard.writeText(apiKey);toast('Key copied')}catch(e){const i=$('apiKey');i.type='text';$('keyShow').textContent='Hide';i.focus();i.select();toast('Tap and hold the key, then Copy')}};
-$('apiKey').value=apiKey;$('apiKey').oninput=e=>{apiKey=e.target.value.trim();store.set('key',apiKey);keySoon();$('status').textContent=apiKey?(settings.name||'Vesper')+' · online':'Add your key in ☰'};
+$('apiKey').value=apiKey;$('apiKey').oninput=e=>{apiKey=e.target.value.trim();try{micShow()}catch(e){}store.set('key',apiKey);keySoon();$('status').textContent=apiKey?(settings.name||'Vesper')+' · online':'Add your key in ☰'};
 $('persona').value=persona;
 $('persona').oninput=e=>{persona=e.target.value;store.set('persona',persona)};
 let rpArmed=false;$('resetPersona').onclick=()=>{if(!rpArmed){rpArmed=true;$('resetPersona').textContent='Tap again to replace with basic';setTimeout(()=>{rpArmed=false;$('resetPersona').textContent='Reset to basic'},3000);return}rpArmed=false;$('resetPersona').textContent='Reset to basic';persona=DEFAULT_PERSONA;$('persona').value=persona;store.set('persona',persona);toast('Basic character restored')};
