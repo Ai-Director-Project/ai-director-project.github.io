@@ -1311,7 +1311,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()
 /* only the words: no tags, emojis, markdown or her "(because of ...)" footnote */
 function speakable(t){return clean(t).replace(/\((?:because of|Grok)[^)]*\)\s*$/i,'').replace(/\[[^\]]*\]/g,'')
   .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu,'').replace(/[*_~#`>|]/g,'').replace(/\s{2,}/g,' ').replace(/\s+([.,!?;:])/g,'$1').trim()}
-function voiceText(){return voice.on?'\nVOICE: Tim has your voice switched on, so every message you write is also read out loud to him in your voice. Write so it sounds good spoken: natural sentences, no emojis, asterisks, symbols or lists. Keep your usual length.':''}
+function voiceText(){return voice.on?'\nVOICE: Tim has your voice switched on, so every message you write is also read out loud to him in your voice. Write so it sounds good spoken: natural sentences, no emojis, asterisks, symbols or lists. While your voice is on, he likes longer, flowing messages he can lie back and listen to: up to about three short paragraphs, instead of your usual two to five sentences.':''}
 async function xaiSpeech(text){
   const go=async fmt=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),30000);
     try{return await fetch('https://api.x.ai/v1/tts',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
