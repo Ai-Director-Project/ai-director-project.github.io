@@ -263,6 +263,12 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
     </section>
 
     <section>
+      <h3>Thinking mode</h3>
+      <label class="row"><input type="checkbox" id="thinkOn" style="accent-color:var(--rose)"> Think it through when something isn’t working</label>
+      <p class="empty" style="margin-top:6px">On: when you say something feels silly, boring, too much or isn’t working, or you send feedback, her slower, careful mind writes that reply (about 30 seconds, and a little more credit). Everything else stays quick. Booked sessions always use it at key moments.</p>
+    </section>
+
+    <section>
       <h3>Her voice</h3>
       <label class="row"><input type="checkbox" id="vOn" style="accent-color:var(--rose)"> Read her messages out loud</label>
       <label class="row" style="margin-top:8px">Voice <select id="vId" style="flex:1;min-width:0"></select></label>
@@ -1158,10 +1164,10 @@ async function runTool(name,a){
     return lc&&lc.at>before?'Done: Tim has been shown a one-time key box code (you never see it).':'The release did NOT work (or was already done in the last 2 minutes). No new code was given.'}
   return 'Unknown tool.'}
 async function askGrok(extra,fast){
-  const tr=store.get('train',false);const km=tr?null:bkMoment();
+  const tr=store.get('train',false);const km=tr?null:keyMoment();
   const msgs=[{role:'system',content:(tr?TRAIN_RULES+'\n\n(Her normal character, for reference only while training:)\n':'')+(persona||DEFAULT_PERSONA)+(tr?'':CORE+EXAMPLES)+memPrompt()+collPrompt()+sessPrompt()+(tr?TRAIN_RULES:'')}].concat(history.slice(-KEEP).map(m=>({role:m.who==='me'?'user':'assistant',content:(m.who==='me'&&m.at?'[sent '+stamp(m.at)+'] ':'')+m.text})));
   if(!tr)upSys(msgs[0].content);
-  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText())+nowText()+voiceText()+(tr?'':bkText(km))+'\n'+cageText();
+  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText())+nowText()+voiceText()+(tr?'':bkText(km)+chatKeyText(km))+'\n'+cageText();
   if(extra)msgs.push(extra);
   let useTools=true;
   /* key moment in a booked session: the reasoning model writes this reply */
@@ -1369,6 +1375,13 @@ function bkText(km){const b=bk(),now=Date.now();
     else t+=' Adapt: if he is struggling, bored, tired or feeling silly, take it seriously: make the beat smaller, switch to the fallback, or change approach; don’t repeat the order that isn’t working. Feedback changes how YOU run things, not his own words or work.';
     t+='\nFULL PLAN (for you only; never recite it): '+T.map(x=>(x.i+1)+') '+x.p.name+' '+hhmm(x.from)+'–'+hhmm(x.to)+': '+x.p.goal+' Steps: '+(x.p.steps||[]).join(' / ')+' Fallback: '+(x.p.fallback||'none')).join('\n')+(b.plan&&b.plan.finish&&b.plan.finish.length?'\nFINISH LINE: '+b.plan.finish.join('; '):'')}
   return t}
+/* thinking mode in ordinary chat (switch in settings): when Tim says something isn't working, or sends feedback, the reasoning model writes that reply */
+function keyMoment(){const k=bkMoment(),b=bkActive();if((k&&k.key)||(b&&b.status==='running'))return k;return chatMoment()||k}
+function chatMoment(){if(!store.get('thinkOn',true))return null;const lv=lastVisible();if(!lv||lv.who!=='me'||!lv.at||lv.at<=store.get('chatKeyAt',0))return null;
+  let why='';if(/^\s*my feedback:/i.test(lv.text))why='Tim sent feedback: "'+lv.text.slice(0,160)+'"';else{const w=troubleIn(lv.text);if(w)why='Tim said "'+w+'" ("'+lv.text.slice(0,160)+'")'}
+  if(!why)return null;store.set('chatKeyAt',lv.at);return {key:true,kind:'chat',why}}
+function chatKeyText(km){if(!km||km.kind!=='chat')return '';
+  return '\n\nKEY MOMENT: '+km.why+'. Your slower, careful mind is writing this reply, so think it through: what isn\u2019t working for him right now, and what would? Take it seriously: make it smaller, gentler or different, and don\u2019t repeat what isn\u2019t working. If it is feedback on how you run things, say in one line what you\u2019ll change, do it, and save a [NOTE: ...]. Feedback changes how YOU do things, not his own words or work. Stay in character.'}
 /* the app does the bookkeeping after each reply */
 function bkAfter(km,reply){const b=bkActive();if(!b||b.status!=='running'||!km)return reply;const now=Date.now();
   if(km.key){b.keyAt=now;b.stepReplies=0}else b.stepReplies=(b.stepReplies||0)+1;
@@ -1607,6 +1620,7 @@ function startRec(){if(recOn||!SR)return;stopVoice();
   try{rec.start();recOn=true;wake();micShow()}catch(e){clearTimeout(guard);rec=null;toast('Couldn’t start the mic. Try again.')}}
 if(!canRecord&&!SR){$('vAutoRow').hidden=true;$('vMicTip').textContent='Talking instead of typing isn’t supported in this browser; the keyboard’s own mic button still works.'}
 showVoice();fillVoices();micShow();
+$('thinkOn').checked=store.get('thinkOn',true);$('thinkOn').onchange=e=>{store.set('thinkOn',e.target.checked);toast(e.target.checked?'Thinking mode on':'Thinking mode off: she always answers quickly (except key moments in booked sessions)')};
 
 /* photo checks */
 let check=store.get('check',null), checkCard=null, tick=null, checkSetAt=store.get('checkSetAt',0), visSince=Date.now();
