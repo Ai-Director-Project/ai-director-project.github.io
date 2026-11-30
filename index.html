@@ -71,6 +71,12 @@ header{display:flex;align-items:center;gap:12px;padding-block:12px;padding-top:c
 .lafrow b{width:22px;text-align:right}
 .vbtn{background:none;border:none;color:var(--ink-soft);font-size:15px;line-height:1;padding:4px;margin:-4px 0;cursor:pointer;border-radius:50%}
 .vbtn.on{color:var(--ink)}
+#thinkBtn{opacity:.35;filter:grayscale(1)}
+header{gap:8px!important}header .iconbtn{width:36px;height:36px;font-size:16px;flex:none}header .avatar{width:36px;height:36px;flex:none}
+.who h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vbtn{flex:none}
+.togrow{display:flex;align-items:center;gap:2px;margin-top:2px;min-width:0}.togrow #status{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-left:4px}
+.togrow .vbtn{font-size:14px;padding:3px;margin:-3px 0}
+#thinkBtn.on{opacity:1;filter:none}
 .vbtn.speaking{animation:vpulse 1.1s ease-in-out infinite}
 .send.listening{background:var(--danger);animation:vpulse 1.1s ease-in-out infinite}
 @keyframes vpulse{50%{opacity:.45}}
@@ -138,8 +144,8 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
   <header>
     <button class="avatar" id="avatar" aria-label="Photos on or off" style="border:none;padding:0">A</button>
     <div class="who">
-      <div style="display:flex;align-items:center;gap:6px"><h1 id="name">Vesper</h1><button class="vbtn" id="voiceBtn" aria-label="Her voice on or off">🔇</button></div>
-      <p id="status">Connecting…</p><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="sessBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p>
+      <h1 id="name">Vesper</h1>
+      <div class="togrow"><button class="vbtn" id="voiceBtn" aria-label="Her voice on or off">🔇</button><button class="vbtn" id="thinkBtn" aria-label="Thinking mode on or off">💭</button><p id="status">Connecting…</p></div><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="sessBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p>
     </div>
     <button class="iconbtn" id="sessBtn" aria-label="Session settings">♡</button>
     <button class="iconbtn" id="toysBtn" aria-label="Toys">✦</button>
@@ -265,7 +271,7 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
     <section>
       <h3>Thinking mode</h3>
       <label class="row"><input type="checkbox" id="thinkOn" style="accent-color:var(--rose)"> Think it through when something isn’t working</label>
-      <p class="empty" style="margin-top:6px">On: when you say something feels silly, boring, too much or isn’t working, or you send feedback, her slower, careful mind writes that reply (about 30 seconds, and a little more credit). Everything else stays quick. Booked sessions always use it at key moments.</p>
+      <p class="empty" style="margin-top:6px">On: when you say something feels silly, boring, too much or isn’t working, or you send feedback, her slower, careful mind writes that reply (about 30 seconds, and a little more credit). Everything else stays quick. Booked sessions always use it at key moments. Quick switch: 💭 next to her name.</p>
     </section>
 
     <section>
@@ -1620,7 +1626,9 @@ function startRec(){if(recOn||!SR)return;stopVoice();
   try{rec.start();recOn=true;wake();micShow()}catch(e){clearTimeout(guard);rec=null;toast('Couldn’t start the mic. Try again.')}}
 if(!canRecord&&!SR){$('vAutoRow').hidden=true;$('vMicTip').textContent='Talking instead of typing isn’t supported in this browser; the keyboard’s own mic button still works.'}
 showVoice();fillVoices();micShow();
-$('thinkOn').checked=store.get('thinkOn',true);$('thinkOn').onchange=e=>{store.set('thinkOn',e.target.checked);toast(e.target.checked?'Thinking mode on':'Thinking mode off: she always answers quickly (except key moments in booked sessions)')};
+function setThink(on,say){store.set('thinkOn',on);$('thinkOn').checked=on;const b=$('thinkBtn');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+  if(say)toast(on?'Thinking mode on: she thinks it through when something isn\u2019t working':'Thinking mode off: she always answers quickly (except key moments in booked sessions)')}
+setThink(store.get('thinkOn',true));$('thinkOn').onchange=e=>setThink(e.target.checked,true);$('thinkBtn').onclick=()=>setThink(!store.get('thinkOn',true),true);
 
 /* photo checks */
 let check=store.get('check',null), checkCard=null, tick=null, checkSetAt=store.get('checkSetAt',0), visSince=Date.now();
