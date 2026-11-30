@@ -139,7 +139,7 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
     <button class="avatar" id="avatar" aria-label="Photos on or off" style="border:none;padding:0">A</button>
     <div class="who">
       <div style="display:flex;align-items:center;gap:6px"><h1 id="name">Vesper</h1><button class="vbtn" id="voiceBtn" aria-label="Her voice on or off">🔇</button></div>
-      <p id="status">Connecting…</p><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p>
+      <p id="status">Connecting…</p><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="sessBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p>
     </div>
     <button class="iconbtn" id="sessBtn" aria-label="Session settings">♡</button>
     <button class="iconbtn" id="toysBtn" aria-label="Toys">✦</button>
@@ -1097,6 +1097,7 @@ const TOOLS=[
 const TOOL_RULES="\n\nYOUR TOOLS (NEW since 21 November; if any older note or memory says you only get one turn, can only send one message, or that a timer is the only way you can come back, that is OUT OF DATE, so ignore it): as well as tags, you have real tools (check_status, send_message, set_background, photo_check, cancel_photo_check, toy, toy_stop, wake_me, wake_later, cage, set_plan, think_hard, set_task, task_result, orgasm_permission, training, save_task_idea, task_step, used_note, forget_note, remember_forever, open_key_box, release_key_box). Tools are better than tags because you see the result before you write. You can use several in a row in one turn (e.g. check_status, then photo_check, then wake_me) and only then write your message. send_message lets you send several separate messages in one turn. What a tool result says really happened; if it says it failed, it failed. wake_me lets you come back on your own a little later (while the app is open) to ride the scene: turn a toy up or down, pause it, switch to something else, start a photo check. When you are woken that way you may reply with just [QUIET] if there is nothing worth saying. Whenever Tim says, or a photo shows, that his cage has gone on or come off, record it with the cage tool straight away; the app then reminds you of it in every message, so never guess how long it has been. Use set_background (not words alone) whenever you say you are putting a photo behind the chat. Keep using tags for photos you keep or show ([KEEP], [SHOW], [DROP]), [NOTE: ...], [CHECKIN] and on-screen [TIMER]s.";
 function laterText(){const now=Date.now();const l=later.slice().sort((a,b)=>a.due-b.due).map(x=>(x.k==='wake'?'your private wake-up'+(x.note?' ("'+x.note+'")':''):x.k==='timer'?'on-screen timer'+(x.label?' "'+x.label+'"':''):'delayed toy command '+x.cmd)+' in '+fmt(x.due-now));return l.length?l.join('; '):'none'}
 async function runTool(name,a){
+  if(SESS_TOOLS.includes(name))return await bkTool(name,a);
   const nm=settings.name||'Vesper';
   if(name==='check_status'){const c=check?'set, due '+(check.due<=Date.now()?'NOW (waiting for his photo)':'in '+fmt(check.due-Date.now()))+', '+check.cam+' camera':'none set';
     const lc=store.get('lastCode',null);
@@ -1157,13 +1158,15 @@ async function runTool(name,a){
     return lc&&lc.at>before?'Done: Tim has been shown a one-time key box code (you never see it).':'The release did NOT work (or was already done in the last 2 minutes). No new code was given.'}
   return 'Unknown tool.'}
 async function askGrok(extra,fast){
-  const tr=store.get('train',false);
+  const tr=store.get('train',false);const km=tr?null:bkMoment();
   const msgs=[{role:'system',content:(tr?TRAIN_RULES+'\n\n(Her normal character, for reference only while training:)\n':'')+(persona||DEFAULT_PERSONA)+(tr?'':CORE+EXAMPLES)+memPrompt()+collPrompt()+sessPrompt()+(tr?TRAIN_RULES:'')}].concat(history.slice(-KEEP).map(m=>({role:m.who==='me'?'user':'assistant',content:(m.who==='me'&&m.at?'[sent '+stamp(m.at)+'] ':'')+m.text})));
   if(!tr)upSys(msgs[0].content);
-  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText())+nowText()+voiceText()+'\n'+cageText();
+  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText())+nowText()+voiceText()+(tr?'':bkText(km))+'\n'+cageText();
   if(extra)msgs.push(extra);
   let useTools=true;
-  const call=async model=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),90000);try{return await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model,messages:msgs,max_tokens:model===THINK_MODEL?8000:600,...(model===THINK_MODEL?{reasoning_effort:'low'}:{}),...(useTools?{tools:TOOLS,tool_choice:'auto'}:{})})})}catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
+  /* key moment in a booked session: the reasoning model writes this reply */
+  if(km&&km.key){fast=false;const ty=chat.querySelector('.msg.typing');if(ty)ty.textContent='thinking it through\u2026'}
+  const call=async model=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),90000);try{return await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model,messages:msgs,max_tokens:model===THINK_MODEL?8000:600,...(model===THINK_MODEL?{reasoning_effort:km&&km.key?'medium':'low'}:{}),...(useTools?{tools:TOOLS,tool_choice:'auto'}:{})})})}catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
   const once=async()=>{if(fast===undefined)fast=true;
     let r=await call(fast?MODEL:THINK_MODEL);if(!r.ok&&r.status!==401)r=await call(fast?THINK_MODEL:MODEL);
     if(r.status===400&&useTools){useTools=false;r=await call(fast?MODEL:THINK_MODEL)}
@@ -1194,6 +1197,9 @@ async function askGrok(extra,fast){
   if(!reply&&!fast&&!done.some(x=>x.startsWith('send_message'))){useTools=false;const m=await once();reply=m&&m.content||''}
   if(done.length){history.push({who:'me',hide:true,text:'[The app: in that turn you used your tools: '+done.join(' | ').slice(0,1500)+']'});saveHistory()}
   if(!reply&&!done.length)throw {msg:'Grok sent back an empty reply. Try again.'};
+  /* the app blocks an early ending unless Tim asked to stop */
+  if(reply&&bkBlocksEnd(km,reply)){msgs.push({role:'assistant',content:reply},{role:'user',content:'[The app, not Tim: you were about to end or wrap up the session, but it runs until '+hhmm(bk().end)+' and Tim hasn\u2019t asked to stop. Rewrite your reply without ending it: carry on with the current phase.]'});useTools=false;try{const m=await once();if(m&&m.content)reply=m.content}catch(e){}}
+  if(reply)bkAfter(km,reply);
   return reply||'[QUIET]';
 }
 /* quick L/A/F check-in panel */
@@ -1288,6 +1294,159 @@ async function send(){
   try{handleReply(t,await askGrok())}catch(e){t.remove(); markLatest(); note(e&&e.msg?e.msg:'Couldn’t reach Grok. Check your internet and try again.',e&&e.link)}
   busy=false; chat.scrollTop=chat.scrollHeight;
 }
+
+/* BOOKED SESSIONS ("Run E", 30 Nov): she books a session, a two-pass planner (draft, then critique) writes it once on the reasoning model,
+   the app keeps the clock (phases move by time), shows her only the current phase, the next one and open items,
+   hands key moments to the reasoning model, saves closure lessons and blocks early endings unless Tim asks to stop. */
+const SESS_TOOLS=['book_session','session','session_step','session_item'];
+TOOLS.push(
+ {type:'function',function:{name:'book_session',description:'Book a session with Tim for a set time, once you have agreed it (or he asks for one). The app then has your planning mind write the plan (it takes a minute or two, in the background), keeps the clock while it runs, and shows you one phase at a time. Only one booking at a time.',parameters:{type:'object',properties:{start:{type:'string',description:'Start time, 24-hour HH:MM (e.g. 21:00)'},day:{type:'string',enum:['today','tomorrow']},minutes_from_now:{type:'number',description:'Instead of start/day: minutes from now (0 = start right now)'},minutes:{type:'number',description:'How long, 10-180'},place:{type:'string',description:'Where he will be (e.g. the shed, the bathroom, bed)'},request:{type:'string',description:'What he asked for or what you agreed: theme, mood, sexual or not, anything to include or avoid'},alone:{type:'boolean',description:'true only if he said he will be alone'}},required:['minutes','request']}}},
+ {type:'function',function:{name:'session',description:'Change the booked session: start_now (he wants to start early), move (new start time), cancel (it is off), stop (end it early: ONLY when Tim has asked to stop or end).',parameters:{type:'object',properties:{action:{type:'string',enum:['start_now','move','cancel','stop']},start:{type:'string',description:'For move: new start, 24-hour HH:MM'},day:{type:'string',enum:['today','tomorrow']},reason:{type:'string'}},required:['action']}}},
+ {type:'function',function:{name:'session_step',description:'Move through the current phase of the running session. next = he has done the current step and told you how it went (only works once he has replied since you gave it); skip = drop this step; fallback = switch this phase to its fallback because the step is not working for him.',parameters:{type:'object',properties:{action:{type:'string',enum:['next','skip','fallback']}},required:['action']}}},
+ {type:'function',function:{name:'session_item',description:'Open items in the running session: add something left waiting that you must come back to (e.g. "pans soaking", "tell me the count at the end"), or mark one done by its number.',parameters:{type:'object',properties:{action:{type:'string',enum:['add','done']},text:{type:'string'},number:{type:'number'}},required:['action']}}}
+);
+const hhmm=t=>new Date(t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'}).toLowerCase().replace(/\s/g,'');
+function bk(){const b=ledger.book;return b&&typeof b==='object'?b:null}
+function bkActive(){const b=bk();return b&&(b.status==='booked'||b.status==='running')?b:null}
+function whenFrom(start,day,minsFromNow){
+  if(minsFromNow!==undefined&&minsFromNow!==null&&minsFromNow!==''&&!isNaN(+minsFromNow))return Date.now()+Math.max(0,+minsFromNow)*60000;
+  const m=String(start||'').match(/^\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\s*$/i);if(!m)return null;
+  let h=+m[1];const mi=+(m[2]||0);if(m[3]){const pm=/pm/i.test(m[3]);if(h===12)h=pm?12:0;else if(pm)h+=12}if(h>23||mi>59)return null;
+  const d=new Date();d.setHours(h,mi,0,0);if(day==='tomorrow')d.setDate(d.getDate()+1);else if(!day&&d.getTime()<Date.now()-5*60000)d.setDate(d.getDate()+1);return d.getTime()}
+/* the timetable: each phase's minutes are scaled to fill the booked length exactly */
+function bkTable(b){const P=b.plan&&b.plan.phases||[];if(!P.length)return [];const tot=P.reduce((s,p)=>s+Math.max(1,+p.minutes||1),0),len=b.end-b.start;let acc=0;
+  return P.map((p,i)=>{const from=b.start+Math.round(acc/tot*len);acc+=Math.max(1,+p.minutes||1);return {i,p,from,to:i===P.length-1?b.end:b.start+Math.round(acc/tot*len)}})}
+function bkPhase(b,now){const T=bkTable(b);if(!T.length)return 0;for(const r of T)if(now<r.to)return r.i;return T.length-1}
+function bkOpen(b){const carried=ledger.tasks.filter(x=>x.status==='open'&&x.day===today()&&x.set<b.start).map(x=>'task #'+x.id+' set earlier today: '+x.t+' (check it and record task_result)');
+  const mine=(b.open||[]).map((x,i)=>x.done?null:'item '+(i+1)+': '+x.t).filter(Boolean);return carried.concat(mine)}
+function lastVisible(){for(let i=history.length-1;i>=0;i--){const m=history[i];if(!m.hide)return m}return null}
+function lastTim(){for(let i=history.length-1;i>=0;i--){const m=history[i];if(m.who==='me'&&!m.hide)return m}return null}
+/* key-moment words: tight on purpose, so most replies stay on the fast model. "stop means stop" (and similar rules) never count. */
+const TROUBLE=/\b(silly|stupid|pointless|bored|boring|knackered|exhausted|shattered|struggling|confus(?:ed|ing)|uncomfortable|awkward|embarrass(?:ed|ing)|overwhelm(?:ed|ing)|frustrat(?:ed|ing)|anxious|nervous|scared|it hurts|hurting|in pain|too (?:hard|much|fast|slow|long|intense|difficult)|can'?t (?:do (?:it|this|that)|manage|keep up)|cannot (?:do|manage)|don'?t (?:get it|understand|like (?:this|it|that))|not (?:working|into (?:it|this)|feeling (?:it|this))|isn'?t working|i'?m (?:stuck|lost|tired)|getting (?:old|boring|repetitive)|repetitive|wore (?:me )?out|slow (?:it )?down|speed (?:it )?up|something else)\b/gi;
+function troubleIn(t){t=String(t||'').replace(/\b(stop|no|safe ?word|red|voidlock) means (stop|no)\b/gi,' ');
+  for(const m of t.matchAll(TROUBLE)){const before=t.slice(Math.max(0,m.index-14),m.index).toLowerCase();if(/\b(not|never|isn'?t|wasn'?t|no longer)\s+(?:\w+\s+)?$/.test(before)&&!/^not\b/i.test(m[0]))continue;return m[0]}return ''}
+const STOP_ASK=/\b(stop the session|end the session|end (?:it|this) (?:now|here|early)|(?:can|could) we (?:stop|end|finish|wrap (?:it )?up)|let'?s (?:stop|end|finish|wrap (?:it )?up|call it)|i(?:'?m| am) done(?: for (?:tonight|now|today))?|i (?:need|have|want) to (?:stop|go|end)|(?:got|gotta|have) to go|wrap (?:it|this) up|call it a night)\b/i;
+function timAskedStop(){const m=lastTim();if(!m)return false;const t=String(m.text||'');
+  if(/^\s*(stop|end|end session|enough|voidlock)\s*[.!]*\s*$/i.test(t)||STOP_ASK.test(t))return true;
+  if(/^\s*(yes|yeah|yep|ok|okay|please|sure)\b/i.test(t)){const i=history.lastIndexOf(m);for(let j=i-1;j>=0;j--){const h=history[j];if(h.hide)continue;if(h.who==='me')break;
+    if(/\b(stop|end|finish|wrap (?:it )?up|call it)\b[^?]*\?/i.test(clean(h.text)))return true;break}}
+  return false}
+/* decide, before each reply, whether this is a key moment (reasoning model writes it) */
+function bkMoment(){const b=bkActive();if(!b)return null;const now=Date.now();
+  if(b.status==='booked'&&now>=b.start){b.status='running';b.cur={p:0,s:0};b.stepAt=b.start;b.stepReplies=0;saveLedger()}
+  if(b.status!=='running')return {key:false};
+  if(b.stopAsked||now>=b.end)return {key:true,kind:'close',why:b.stopAsked?'Tim asked to stop, so the session is ending now':'time is up ('+hhmm(b.end)+')'};
+  const p=bkPhase(b,now);if(!b.cur||b.cur.p!==p){b.cur={p,s:0};b.stepAt=now;b.stepReplies=0;saveLedger()}
+  if(b.seenPhase!==p)return {key:true,kind:'phase',why:p===0&&b.seenPhase===undefined?'the session is starting now':'the clock has moved the session to phase '+(p+1)};
+  const lv=lastVisible();
+  if(lv&&lv.who==='me'&&lv.at>(b.keyAt||0)){if(/^\s*my feedback:/i.test(lv.text))return {key:true,kind:'signal',why:'Tim sent feedback: "'+lv.text.slice(0,160)+'"'};
+    const w=troubleIn(lv.text);if(w)return {key:true,kind:'signal',why:'Tim said "'+w+'" ("'+lv.text.slice(0,160)+'")'}}
+  if((b.stepReplies||0)>=3)return {key:true,kind:'stuck',why:'you have written 3 replies on the same step'};
+  return {key:false}}
+function phaseLine(r,label){const p=r.p;return label+' phase '+(r.i+1)+': "'+p.name+'" ('+hhmm(r.from)+'–'+hhmm(r.to)+'). Goal: '+p.goal}
+function bkText(km){const b=bk(),now=Date.now();
+  const rule='\n\nBOOKED SESSIONS: when you and Tim agree a session for a set time (or he asks for one), book it with book_session. The app has your planning mind write the plan, keeps the clock, and shows you one phase at a time.';
+  if(!b)return rule;
+  if(b.status==='done'&&now-(b.closedAt||0)<3*3600000)return rule+'\nThe session "'+(b.plan&&b.plan.title||b.request)+'" finished at '+hhmm(b.closedAt)+'. You have already closed it and said goodbye: don’t close it or say goodbye again.';
+  if(b.status!=='booked'&&b.status!=='running')return rule;
+  const head='\n\nBOOKED SESSION (the app runs the clock): '+(b.plan&&b.plan.title?'"'+b.plan.title+'", ':'')+hhmm(b.start)+'–'+hhmm(b.end)+(new Date(b.start).toDateString()!==new Date().toDateString()?' on '+new Date(b.start).toLocaleDateString('en-AU',{weekday:'long'}):'')+(b.place?', '+b.place:'')+'. He asked for: '+b.request+(b.alone?' (he said he’ll be alone)':' (he hasn’t said he’ll be alone: keep it discreet)')+'.';
+  if(b.status==='booked')return head+'\nIt hasn’t started. The plan is '+(b.plan?'ready':b.planning?'being written by your planning mind':'not written yet (it will be retried)')+'; you’ll be shown each phase when it comes, so don’t recite it. Don’t start early unless he asks (then use session start_now). If plans change, use session move or cancel.';
+  const T=bkTable(b),p=b.cur?b.cur.p:0,r=T[p],nx=T[p+1];let t=head;
+  if(!r)t+='\nNOW: the session has started but the plan isn’t ready yet. Open it warmly, ask the one thing you need to know about where he is, and keep it simple until the plan arrives.';
+  else{const steps=r.p.steps||[],s=Math.min(b.cur.s||0,steps.length),fb=b.fb&&b.fb[p];
+    t+='\nNOW: '+phaseLine(r,'')+' ('+fmtMins(Math.max(0,(r.to-now)/60000))+' left in it; session ends '+hhmm(b.end)+').';
+    if(fb)t+='\nThis phase has switched to its FALLBACK: '+r.p.fallback;
+    else if(s<steps.length)t+='\nCURRENT STEP ('+(s+1)+' of '+steps.length+'): '+steps[s]+'\nGive only this step, ask how it went, react, and only once he has done it use session_step next.'+(s+1<steps.length?'\n(After it: '+steps[s+1]+')':'');
+    else t+='\nAll steps of this phase are done. Don’t start the next phase early: deepen this one, check in, or use its fallback ('+(r.p.fallback||'something small and calm')+') until the app moves on.';
+    t+=nx?'\nNEXT: '+phaseLine(nx,'at '+hhmm(nx.from)+',')+'.':'\nThis is the last phase: the app closes the session at '+hhmm(b.end)+'.'}
+  const open=bkOpen(b);t+='\nOPEN ITEMS (come back to every one before the end; add with session_item): '+(open.length?open.join('; '):'none')+'.';
+  if((b.given||[]).length)t+='\nALREADY GIVEN THIS SESSION (never repeat these instructions or questions): '+b.given.slice(-6).join(' | ');
+  t+='\nSESSION RULES: one step at a time, never two orders in one message. Ask rather than guess. After any break, check what may have changed (still alone? door still locked? water/heat off?). Don’t end, wrap up or say goodbye before '+hhmm(b.end)+' unless he asks to stop (then use session stop): the app closes it.';
+  if(km&&km.key){
+    t+='\n\nKEY MOMENT: '+km.why+'. Your slower, careful mind is writing this reply, so think it through: where is he really, what does he need now, what does the plan offer?';
+    if(km.kind==='close')t+=' CLOSE THE SESSION NOW, in this one message: deal with any open item, take his feedback (if you don’t have it yet, ask for it in one question), name what worked and what you’ll drop, then say goodbye ONCE. Include 1-2 short lessons for next time as [NOTE: session lesson: ...].';
+    else if(km.kind==='phase')t+=' Move him into this phase smoothly (if it is the start: greet him, ask the one setup question you need, and agree the finish line from the plan).';
+    else t+=' Adapt: if he is struggling, bored, tired or feeling silly, take it seriously: make the beat smaller, switch to the fallback, or change approach; don’t repeat the order that isn’t working. Feedback changes how YOU run things, not his own words or work.';
+    t+='\nFULL PLAN (for you only; never recite it): '+T.map(x=>(x.i+1)+') '+x.p.name+' '+hhmm(x.from)+'–'+hhmm(x.to)+': '+x.p.goal+' Steps: '+(x.p.steps||[]).join(' / ')+' Fallback: '+(x.p.fallback||'none')).join('\n')+(b.plan&&b.plan.finish&&b.plan.finish.length?'\nFINISH LINE: '+b.plan.finish.join('; '):'')}
+  return t}
+/* the app does the bookkeeping after each reply */
+function bkAfter(km,reply){const b=bkActive();if(!b||b.status!=='running'||!km)return reply;const now=Date.now();
+  if(km.key){b.keyAt=now;b.stepReplies=0}else b.stepReplies=(b.stepReplies||0)+1;
+  b.seenPhase=b.cur?b.cur.p:0;
+  const tx=clean(reply);if(tx){b.given=(b.given||[]).concat([tx.replace(/\s+/g,' ').slice(0,110)]).slice(-8)}
+  if(km.kind==='close'){b.status='done';b.closedAt=now;if(!/\[NOTE:/i.test(reply))bkLessons(b)}
+  saveLedger();bkBadge();return reply}
+const ENDING=/\b(session(?:'?s| is) (?:done|over|finished|complete)|that'?s (?:it|all|enough) for (?:tonight|now|today|this session)|we'?re (?:all )?(?:done|finished) (?:for (?:tonight|now|today)|here)|(?:end|ending|close|closing) (?:the|our|this) session|good ?night|sleep well|see you tomorrow)\b/i;
+function bkBlocksEnd(km,reply){const b=bkActive();return !!(b&&b.status==='running'&&km&&km.kind!=='close'&&Date.now()<b.end-2*60000&&!timAskedStop()&&ENDING.test(clean(reply)))}
+/* closure lessons: if the closing reply saved none, the app pulls 1-2 from the session itself */
+async function bkLessons(b){if(!apiKey)return;try{
+  const conv=history.filter(m=>!m.hide&&m.at>=b.start-60000).slice(-40).map(m=>(m.who==='me'?'Tim: ':'Vesper: ')+clean(m.text)).join('\n');
+  const r=await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:THINK_MODEL,max_tokens:1500,reasoning_effort:'low',messages:[{role:'system',content:'From this finished session between Vesper and Tim, write 1 or 2 short, specific lessons for next time (what worked, what to drop, what he asked for). One per line, no numbering, each under 25 words.'},{role:'user',content:conv}]})});
+  if(!r.ok)return;const d=await r.json();const L=String(d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content||'').split('\n').map(x=>x.replace(/^[-*\d.)\s]+/,'').trim()).filter(x=>x.length>8).slice(0,2);
+  if(L.length)saveNotes(L.map(x=>'[NOTE: session lesson: '+x.replace(/[\[\]]/g,'')+']').join(' '))}catch(e){}}
+/* two-pass planning on the reasoning model, once per booking */
+function grabJSON(t){t=String(t||'');const a=t.indexOf('{'),z=t.lastIndexOf('}');if(a<0||z<=a)return null;try{return JSON.parse(t.slice(a,z+1))}catch(e){return null}}
+function tidyPlan(j){if(!j||!Array.isArray(j.phases))return null;const S=x=>String(x||'').replace(/\s+/g,' ').trim();
+  const phases=j.phases.slice(0,7).map(p=>({name:S(p.name).slice(0,60)||'Phase',minutes:Math.max(1,Math.min(180,Math.round(+p.minutes||5))),goal:S(p.goal).slice(0,240),steps:(Array.isArray(p.steps)?p.steps:[]).map(S).filter(Boolean).slice(0,6).map(x=>x.slice(0,260)),fallback:S(p.fallback).slice(0,260)})).filter(p=>p.steps.length||p.goal);
+  if(phases.length<2)return null;return {title:S(j.title).slice(0,80)||'Session',goal:S(j.goal).slice(0,300),finish:(Array.isArray(j.finish)?j.finish:[]).map(S).filter(Boolean).slice(0,6),phases}}
+async function thinkJSON(sys,user){const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),240000);
+  try{const r=await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:THINK_MODEL,max_tokens:8000,reasoning_effort:'high',messages:[{role:'system',content:sys},{role:'user',content:user}]})});
+    if(!r.ok)return null;const d=await r.json();return d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content||null}catch(e){return null}finally{clearTimeout(tm)}}
+async function bkPlan(){const b=bkActive();if(!b||b.plan||b.planning||!apiKey)return;b.planning=true;b.planTries=(b.planTries||0)+1;saveLedger();bkBadge();
+  const id=b.id,len=Math.round((b.end-b.start)/60000);
+  const recent=history.filter(m=>!m.hide).slice(-16).map(m=>(m.who==='me'?'TIM':'VESPER')+(m.at?' ['+stamp(m.at)+']':'')+': '+clean(m.text)).join('\n');
+  const shape='Reply with JSON only, no other text: {"title":"short name","goal":"one line","finish":["2-4 concrete checks that mean it is finished, agreed at the start"],"phases":[{"name":"","minutes":0,"goal":"","steps":["one instruction each, with what she asks him after it"],"fallback":"a smaller, gentler alternative if this phase isn’t working"}]}';
+  const sys="You are the private planning mind of Vesper, Tim's mistress in his adult chat app. Plan ONE booked session she will run live with him. Follow what he asked for exactly (if he asked for something non-sexual, keep it non-sexual). Respect his memory (especially MUST ALWAYS RESPECT), his privacy and the rules below: unless he said he will be alone, nothing anyone nearby could see, hear or guess (nothing spoken aloud, no visible postures). Common-sense safety: nothing left running unattended, nothing unsafe. 3 to 6 phases whose minutes add up to the session length; the first opens with the one setup question she needs answered; the last is a short closing (feedback, what worked, goodbye). 2 to 5 steps per phase, each a single, specific, doable instruction for where he will be. Vivid and imaginative, never generic."+memPrompt()+playPrompt()+CORE+trainText()+bankText()+ledgerText()+nowText();
+  const ask='Session booked: '+stamp(b.start)+' to '+hhmm(b.end)+' ('+len+' minutes)'+(b.place?', at/in '+b.place:'')+'. He asked for: '+b.request+'. '+(b.alone?'He said he will be alone.':'He has not said he will be alone.')+'\n\nRecent chat:\n'+recent;
+  let out=null;const draft=await thinkJSON(sys,ask+'\n\nWrite the plan. '+shape);const d1=tidyPlan(grabJSON(draft));
+  if(d1){const crit=await thinkJSON(sys,ask+'\n\nHere is a draft plan:\n'+JSON.stringify(d1)+'\n\nCritique it hard: is every step possible where he will be, discreet enough, safe, timed sensibly, varied, true to what he asked, with real fallbacks and a clear finish line? Then write the improved plan. '+shape);out=tidyPlan(grabJSON(crit))||d1}
+  const c=bk();if(!c||c.id!==id)return;c.planning=false;
+  if(out){c.plan=out;c.planAt=Date.now()}else c.planErr='planning failed';saveLedger();bkBadge()}
+function bkWakeAt(due,note){if(!syncOn())return;const now=Date.now();if(hwake&&hwake.due>now&&hwake.due<=due+3*60000)return;
+  fetch(HELPER+'/wake',{method:'POST',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({minutes:Math.max(10,(due-now)/60000),note})}).then(r=>r.json()).then(d=>{hwake=d.wake||hwake;store.set('hwake',hwake)}).catch(()=>{})}
+async function bkTool(name,a){const now=Date.now();
+  if(name==='book_session'){const cur=bkActive();if(cur)return 'Not booked: a session is already booked for '+stamp(cur.start)+'. Use session move or cancel first.';
+    const start=whenFrom(a.start,a.day,a.minutes_from_now);if(!start)return 'Not booked: give start as 24-hour HH:MM (and day), or minutes_from_now.';
+    if(start>now+48*3600000)return 'Not booked: only up to 48 hours ahead.';
+    const len=Math.max(10,Math.min(180,Math.round(+a.minutes||30)));
+    ledger.book={id:now,start,end:start+len*60000,place:String(a.place||'').slice(0,80),request:String(a.request||'').slice(0,400),alone:!!a.alone,status:'booked',open:[],at:now};saveLedger();
+    bkWakeAt(start,'booked session starts');bkBadge();setTimeout(bkPlan,0);
+    return 'Booked: '+stamp(start)+' to '+hhmm(start+len*60000)+'. Your planning mind is writing the plan now (draft, then a critique), in the background. Don’t recite a plan to him; tell him it’s booked and what to have ready.'}
+  const b=bkActive();if(!b)return 'There is no booked session.';
+  if(name==='session'){const act=a.action;
+    if(act==='cancel'){b.status='cancelled';saveLedger();bkBadge();return 'Session cancelled.'}
+    if(act==='start_now'){if(b.status==='running')return 'It is already running.';const len=b.end-b.start;b.start=now;b.end=now+len;saveLedger();bkBadge();return 'Started now, until '+hhmm(b.end)+'.'+(b.plan?'':' The plan isn’t ready yet.')}
+    if(act==='move'){if(b.status==='running')return 'Not moved: it is already running.';const s=whenFrom(a.start,a.day);if(!s)return 'Not moved: give start as HH:MM.';const len=b.end-b.start;b.start=s;b.end=s+len;saveLedger();bkWakeAt(s,'booked session starts');bkBadge();return 'Moved to '+stamp(s)+'–'+hhmm(s+len)+'.'}
+    if(act==='stop'){if(b.status!=='running')return 'Not running. Use cancel to call it off.';if(!timAskedStop())return 'Not stopped: Tim hasn’t asked to stop. The session runs until '+hhmm(b.end)+'; carry on (if he seems done, ask him).';
+      b.stopAsked=true;saveLedger();return 'Stopping: close the session in this reply (feedback, what worked, one goodbye, 1-2 [NOTE: session lesson: ...]).'}
+    return 'Unknown action.'}
+  if(b.status!=='running')return 'The session hasn’t started yet.';
+  if(name==='session_step'){const T=bkTable(b),r=T[b.cur.p];if(!r)return 'No plan yet; just guide him.';const steps=r.p.steps||[];
+    if(a.action==='fallback'){b.fb=b.fb||{};b.fb[b.cur.p]=true;b.stepAt=now;saveLedger();return 'Phase '+(b.cur.p+1)+' switched to its fallback: '+(r.p.fallback||'make it smaller and calmer')+'.'}
+    if(a.action==='next'){const heard=history.some(m=>m.who==='me'&&!m.hide&&m.at>(b.stepAt||0));if(!heard)return 'Not ticked: Tim hasn’t replied since you gave this step. Wait for him to do it and tell you.'}
+    b.cur.s=Math.min(steps.length,(b.cur.s||0)+1);b.stepAt=now;b.stepReplies=0;saveLedger();
+    return b.cur.s<steps.length?'Step ticked. Now step '+(b.cur.s+1)+' of '+steps.length+': '+steps[b.cur.s]:'That was the last step of this phase. The next phase starts at '+hhmm(r.to)+': until then deepen this one or check in; don’t start the next phase early.'}
+  if(name==='session_item'){b.open=b.open||[];
+    if(a.action==='add'){const t=String(a.text||'').trim().slice(0,160);if(!t)return 'Nothing added.';b.open.push({t,at:now});saveLedger();return 'Added open item '+b.open.length+': '+t}
+    const x=b.open[Math.round(+a.number)-1];if(!x)return 'No open item '+a.number+'.';x.done=true;saveLedger();return 'Item '+a.number+' done.'}
+  return 'Unknown tool.'}
+/* small discreet badge under her name */
+function bkBadge(){const el=$('sessBadge');if(!el)return;const b=bkActive(),now=Date.now();if(!b){el.hidden=true;return}el.hidden=false;
+  if(b.status==='booked'||now<b.start){el.textContent='◷ '+(new Date(b.start).toDateString()===new Date().toDateString()?'':new Date(b.start).toLocaleDateString('en-AU',{weekday:'short'})+' ')+hhmm(b.start)+'–'+hhmm(b.end)+(b.planning?' · planning…':'');return}
+  const T=bkTable(b),p=bkPhase(b,now);el.textContent='◷ '+(T.length?'part '+(p+1)+' of '+T.length+' · ':'')+fmtMins(Math.max(0,Math.ceil((b.end-now)/60000)))+' left'}
+/* while the app is open: she speaks first when the session starts, when the clock moves a phase, and at the end */
+let bkNudging=false;
+async function bkTick(){bkBadge();const b=bkActive();if(!b||!apiKey||busy||bkNudging||document.visibilityState!=='visible'||store.get('train',false))return;
+  const fl=$('faceLock');if(fl&&!fl.hidden)return;const now=Date.now();
+  if(b.status==='booked'&&!b.plan&&!b.planning&&(b.planTries||0)<3){bkPlan();return}
+  if(now<b.start)return;let key='',why='';
+  if(now>=b.end||b.stopAsked){key='end';why='the session time is up'}
+  else{const p=bkPhase(b,now);if(b.seenPhase!==p){key='p'+p;why=b.seenPhase===undefined?'your booked session is starting now':'the clock has moved the session on to phase '+(p+1)}}
+  if(!key)return;b.nudged=b.nudged||{};if(b.nudged[key])return;b.nudged[key]=now;saveLedger();
+  bkNudging=true;busy=true;
+  history.push({who:'me',hide:true,text:'[The app: '+why+'. Tim hasn’t written yet, so you speak first.]'});saveHistory();
+  const t=bubble('typing…','them typing');try{handleReply(t,await askGrok())}catch(e){t.remove();markLatest()}busy=false;bkNudging=false}
+setInterval(bkTick,15000);setTimeout(bkTick,4000);
 
 /* voice: her replies read out loud (a Grok voice from xAI, or the phone's own free voice), and talking to her instead of typing */
 const GROK_VOICES=[['ara','Ara (warm, the default)'],['eve','Eve'],['rex','Rex'],['sal','Sal'],['leo','Leo']];
@@ -1528,7 +1687,7 @@ $('persona').value=persona;
 $('persona').oninput=e=>{persona=e.target.value;store.set('persona',persona)};
 let rpArmed=false;$('resetPersona').onclick=()=>{if(!rpArmed){rpArmed=true;$('resetPersona').textContent='Tap again to replace with basic';setTimeout(()=>{rpArmed=false;$('resetPersona').textContent='Reset to basic'},3000);return}rpArmed=false;$('resetPersona').textContent='Reset to basic';persona=DEFAULT_PERSONA;$('persona').value=persona;store.set('persona',persona);toast('Basic character restored')};
 $('newChat').onclick=()=>{$('sheet').hidden=true;openSess(true)};
-$('void').onclick=async()=>{stopVoice();if(recOn&&rec)rec.abort();if(check)clearCheck();clearLater();note('VOIDLOCK sent…');
+$('void').onclick=async()=>{stopVoice();{const b=bkActive();if(b){b.status='cancelled';saveLedger();bkBadge()}}if(recOn&&rec)rec.abort();if(check)clearCheck();clearLater();note('VOIDLOCK sent…');
   const r=await toyCall({action:'VOIDLOCK'});const ok=toyOk(r)||(r&&r.lock_write_confirmed);
   logToy('VOIDLOCK used: everything stopped and locked');locked=true;store.set('locked',true);showLock();
   note(ok?'🔒 VOIDLOCK: toys stopped and locked. Tap Unlock when you\u2019re ready.':'⚠️ VOIDLOCK sent, but not confirmed ('+toyWhy(r)+'). Use the off buttons or Lovense Remote too.');
