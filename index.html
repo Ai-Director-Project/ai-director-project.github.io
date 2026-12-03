@@ -210,6 +210,8 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
       <h3>Face lock</h3>
       <label class="row"><input type="checkbox" id="lockOn" style="accent-color:var(--rose)"> Lock the app with Face ID</label>
       <p class="empty" id="lockStat" style="margin-top:6px">Covers the app whenever it has been closed or in the background for more than a minute. One tap and your face (or phone passcode) opens it. Set it up on each device.</p>
+      <div class="row" style="margin-top:10px;gap:8px"><input id="pinSet" class="btn" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Backup PIN (4-8 numbers)" style="flex:1;min-width:0"><button class="btn" id="pinSave">Save PIN</button></div>
+      <p class="empty" id="pinStat" style="margin-top:6px">If Face ID doesn’t work, you type this PIN instead of setting Face ID up again.</p>
     </section>
 
     <section>
@@ -1858,14 +1860,16 @@ sessStatus();
 startLater();
 {const lc=store.get('lastCode',null);if(lc&&lc.code&&Date.now()-lc.at<600000){const d=document.createElement('div');d.className='note keycode';d.style.cssText='font-size:1.3em;font-weight:600;opacity:1';d.textContent='\uD83D\uDD11 Key box code: '+lc.code+'  then #  (one use, until '+new Date(lc.at+6*3600000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+')';chat.appendChild(d);chat.scrollTop=chat.scrollHeight;setTimeout(()=>d.remove(),60000)}}
 </script>
-<div id="faceLock" hidden><div class="fl-ico"></div><div class="fl-name">Planner</div><button id="flBtn">Unlock</button><p id="flMsg"></p><button id="flReset" hidden>Set up Face ID again</button></div>
+<div id="faceLock" hidden><div class="fl-ico"></div><div class="fl-name">Planner</div><button id="flBtn">Unlock</button><div id="flPin" hidden><input id="flPinIn" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN"><button id="flPinGo">Open</button></div><button id="flUsePin" class="fl-link" hidden>Use PIN instead</button><p id="flMsg"></p><button id="flReset" class="fl-link" hidden>Set up Face ID again</button></div>
 <style>
 #faceLock{position:fixed;inset:0;z-index:99999;background:#eceef2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:-apple-system,system-ui,sans-serif;color:#3a3f47}
 #faceLock[hidden]{display:none!important}
 #faceLock .fl-ico{width:84px;height:84px;border-radius:20px;background:url("icon.png") center/cover}
 #faceLock .fl-name{font-size:20px;font-weight:600}
 #faceLock button{font:inherit;font-size:17px;padding:12px 34px;border-radius:12px;border:0;background:#4a6fd0;color:#fff}
-#faceLock #flReset{background:transparent;color:#4a6fd0;font-size:15px}
+#faceLock .fl-link{background:transparent!important;color:#4a6fd0!important;font-size:15px!important;padding:6px 12px!important}
+#faceLock #flPin{display:flex;gap:8px}#faceLock #flPin[hidden]{display:none}
+#faceLock #flPinIn{font-size:22px;letter-spacing:6px;width:150px;text-align:center;padding:10px;border-radius:12px;border:1px solid #c5cad3;background:#fff;color:#222}
 #faceLock p{margin:0;font-size:14px;min-height:1.2em;color:#6b717c;text-align:center;padding:0 24px}
 </style>
 <script>
@@ -1878,15 +1882,27 @@ startLater();
   const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   let on=S.get('on',false),cred=S.get('cred',''),hiddenAt=0,fails=0;
   async function setup(){const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'Planner'},user:{id:rnd(16),name:'Planner',displayName:'Planner'},
-      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000}});
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},timeout:60000}});
     cred=b64(c.rawId);S.set('cred',cred)}
-  async function check(){await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:unb64(cred)}],userVerification:'required',timeout:60000}})}
-  function lock(){if(on&&cred){ov.hidden=false;msg.textContent='';document.activeElement&&document.activeElement.blur&&document.activeElement.blur()}}
-  function open(){ov.hidden=true;fails=0;reset.hidden=true}
-  el('flBtn').onclick=async()=>{msg.textContent='';try{await check();open()}catch(e){fails++;msg.textContent='That didn\u2019t work. Tap Unlock to try again.';if(fails>=2)reset.hidden=false}};
+  /* any passkey this app made on this phone will do (the newest one isn't always the one the phone keeps) */
+  async function check(){const pk={challenge:rnd(32),userVerification:'required',timeout:60000};try{await navigator.credentials.get({publicKey:pk})}catch(e){if(!cred)throw e;await navigator.credentials.get({publicKey:Object.assign({},pk,{challenge:rnd(32),allowCredentials:[{type:'public-key',id:unb64(cred)}]})})}}
+  /* backup PIN: stored only as a salted hash on this device */
+  const hashPin=async p=>{let salt=S.get('salt','');if(!salt){salt=b64(rnd(16));S.set('salt',salt)}const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+':'+p));return b64(d)};
+  const hasPin=()=>!!S.get('pin','');let pinFails=0,pinWait=0;
+  function showPin(){el('flPin').hidden=false;el('flUsePin').hidden=true;setTimeout(()=>el('flPinIn').focus(),50)}
+  async function tryPin(){const v=el('flPinIn').value.trim();if(!v)return;if(Date.now()<pinWait){msg.textContent='Too many tries. Wait a moment.';return}
+    if(await hashPin(v)===S.get('pin','')){el('flPinIn').value='';open()}else{pinFails++;el('flPinIn').value='';msg.textContent='Wrong PIN.';if(pinFails>=5){pinFails=0;pinWait=Date.now()+30000;msg.textContent='Wrong PIN. Wait 30 seconds.'}}}
+  el('flPinGo').onclick=tryPin;el('flPinIn').addEventListener('keydown',e=>{if(e.key==='Enter')tryPin()});el('flUsePin').onclick=showPin;
+  const pinSet=el('pinSet'),pinStat=el('pinStat');if(pinStat&&hasPin())pinStat.textContent='\u2705 Backup PIN is set. Type a new one to change it.';
+  if(el('pinSave'))el('pinSave').onclick=async()=>{const v=pinSet.value.trim();if(!/^\d{4,8}$/.test(v)){pinStat.textContent='Use 4 to 8 numbers.';return}S.set('pin',await hashPin(v));pinSet.value='';pinStat.textContent='\u2705 Backup PIN saved. If Face ID fails, tap \u201cUse PIN instead\u201d.'};
+  function lock(){if(on&&(cred||hasPin())){ov.hidden=false;msg.textContent='';el('flPin').hidden=true;el('flUsePin').hidden=!hasPin();document.activeElement&&document.activeElement.blur&&document.activeElement.blur()}}
+  function open(){ov.hidden=true;fails=0;pinFails=0;reset.hidden=true;el('flPin').hidden=true}
+  el('flBtn').onclick=async()=>{msg.textContent='';try{await check();open()}catch(e){fails++;
+    if(hasPin()){msg.textContent='Face ID didn\u2019t work. Type your PIN.';showPin();if(fails>=3)reset.hidden=false}
+    else{msg.textContent='That didn\u2019t work. Tap Unlock to try again.';if(fails>=2)reset.hidden=false}}};
   reset.onclick=async()=>{msg.textContent='';try{await setup();open()}catch(e){msg.textContent='Couldn\u2019t set it up. Try again.'}};
   if(box){box.checked=on&&!!cred;if(!ok){box.disabled=true;stat.textContent='Face lock isn\u2019t available in this browser.'}
-    box.onchange=async()=>{if(box.checked){try{await setup();on=true;S.set('on',true);stat.textContent='\u2705 Face lock is on for this device.'}catch(e){box.checked=false;stat.textContent='Not turned on (Face ID was cancelled or isn\u2019t available).'}}
+    box.onchange=async()=>{if(box.checked){try{await setup();on=true;S.set('on',true);stat.textContent='\u2705 Face lock is on for this device.'+(hasPin()?'':' Now set a backup PIN below, in case Face ID stops working.')}catch(e){box.checked=false;stat.textContent='Not turned on (Face ID was cancelled or isn\u2019t available).'}}
       else{on=false;S.set('on',false);stat.textContent='Face lock is off for this device.'}}}
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){hiddenAt=Date.now();lock()}
     else if(hiddenAt&&Date.now()-hiddenAt<60000&&!fails&&reset.hidden&&!msg.textContent){ov.hidden=true}});
