@@ -122,6 +122,34 @@ header{gap:8px!important}header .iconbtn{width:36px;height:36px;font-size:16px;f
 .slider span{font-size:13px;color:var(--ink-soft)}
 input[type=range]{width:100%;accent-color:var(--rose)}
 select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit}
+/* Plain look (6 Dec): an innocent light "planner" style, one tap from the header */
+body.plain{--bg:#f4f5f7;--ink:#1f2328;--ink-soft:#6b717c;--rose:#4a6fd0;--rose-deep:#2f4fa3;--ink-me:#fff;--line:rgba(0,0,0,.1);--sheet:#ffffff;--danger:#c0392b;--display:-apple-system,system-ui,sans-serif;--body:-apple-system,system-ui,sans-serif;color-scheme:light}
+body.plain .bg{background:#f4f5f7}
+body.plain .photo,body.plain .logo,body.plain .shade{display:none!important}
+body.plain header{background:rgba(255,255,255,.92)}
+body.plain .who h1{font-size:0;font-weight:600}
+body.plain .who h1::after{content:"Planner";font-size:20px}
+body.plain .avatar{background:#4a6fd0!important;color:#fff!important;font-size:0!important;background-image:none!important}
+body.plain .avatar::after{content:"P";font-size:16px;font-weight:600}
+body.plain .msg{text-shadow:none}
+body.plain .them{background:#fff;border-color:rgba(0,0,0,.08)}
+body.plain .me{background:#4a6fd0;border-color:#4a6fd0;color:#fff}
+body.plain .note{background:rgba(0,0,0,.05)}
+body.plain .composer{background:rgba(255,255,255,.95)}
+body.plain .composer textarea{background:#f4f5f7}
+body.plain .laf{background:#fff}
+body.plain .lockbar{background:#fdecea}
+body.plain .checkcard{background:#fff}
+body.plain .cam{background:#eef0f4!important}
+body.plain .cam-menu{background:rgba(255,255,255,.95)}
+body.plain .send,body.plain .btn.primary,body.plain .tab.on,body.plain .pk.y{color:#fff}
+body.plain .btn{background:#fff}
+body.plain .pk{background:#fff}
+body.plain .pk.m{background:rgba(74,111,208,.15)}
+body.plain select{background:#fff}
+body.plain .toast{background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+body.plain .void{font-size:0}
+body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:.05em}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom,0px));z-index:20;background:#2b1520;border:1px solid var(--line);padding:10px 16px;border-radius:14px;font-size:14px;max-width:calc(100% - 32px);text-align:center}
 @media (prefers-reduced-motion:reduce){.photo{transition:none}}
 #sheet section>h3.fold{cursor:pointer;user-select:none;display:flex;justify-content:space-between;align-items:center;padding:10px 0;margin:0}
@@ -131,6 +159,7 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
 </style>
 </head>
 <body>
+<script>try{if(JSON.parse(localStorage.getItem('ad_plain')))document.body.classList.add('plain')}catch(e){}</script>
 <div id="lb" hidden><button class="x" id="lbX" aria-label="Close">✕</button><button class="nav prev" id="lbPrev" aria-label="Previous">‹</button><img id="lbImg" alt=""><div class="cap" id="lbCap"></div><button class="nav next" id="lbNext" aria-label="Next">›</button></div>
 
 
@@ -145,7 +174,7 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
     <button class="avatar" id="avatar" aria-label="Photos on or off" style="border:none;padding:0">A</button>
     <div class="who">
       <h1 id="name">Vesper</h1>
-      <div class="togrow"><button class="vbtn" id="voiceBtn" aria-label="Her voice on or off">🔇</button><button class="vbtn" id="thinkBtn" aria-label="Thinking mode on or off">💭</button><p id="status">Connecting…</p></div><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="sessBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p>
+      <div class="togrow"><button class="vbtn" id="plainBtn" aria-label="Plain look on or off">🎨</button><button class="vbtn" id="voiceBtn" aria-label="Her voice on or off">🔇</button><button class="vbtn" id="thinkBtn" aria-label="Thinking mode on or off">💭</button><p id="status">Connecting…</p></div><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="sessBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p>
     </div>
     <button class="iconbtn" id="sessBtn" aria-label="Session settings">♡</button>
     <button class="iconbtn" id="toysBtn" aria-label="Toys">✦</button>
@@ -203,6 +232,7 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
     <section>
       <h3>Background</h3>
       <label class="row"><input type="checkbox" id="photosOn" style="accent-color:var(--rose)"> Show my photos</label>
+      <label class="row" style="margin-top:8px"><input type="checkbox" id="plainOn" style="accent-color:var(--rose)"> Plain look (light "Planner" style, no photos)</label>
       <p class="empty" style="margin-top:6px">Off shows the logo instead. Tip: tap the round icon at the top left to switch quickly.</p>
     </section>
 
@@ -864,6 +894,13 @@ const HELPER='https://home-helper.timlangham73.workers.dev';
 let syncCode=store.get('syncCode','');let syncT=null;
 /* activity log (6 Dec): what Vesper and the app did, sent to the helper in small batches so it can be reviewed later */
 let growthTxt=store.get('growthTxt','');
+/* plain look: makes the app look like an ordinary planner; the header 🎨 button switches it */
+function applyPlain(on){document.body.classList.toggle('plain',!!on);store.set('plain',!!on);const b=$('plainBtn');if(b)b.textContent=on?'📋':'🎨';const c=$('plainOn');if(c)c.checked=!!on;
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=on?'#f4f5f7':'#140b10';plainStatus()}
+function plainStatus(){const st=$('status');if(!st||!document.body.classList.contains('plain'))return;const nm=(typeof settings!=='undefined'&&settings.name)||'Vesper';if(st.textContent.includes(nm))st.textContent=st.textContent.split(nm).join('Planner')}
+setTimeout(()=>{applyPlain(store.get('plain',false));$('plainBtn').onclick=()=>{const on=!document.body.classList.contains('plain');applyPlain(on);toast(on?'Plain look on':'Plain look off')};
+  $('plainOn').onchange=e=>applyPlain(e.target.checked);
+  new MutationObserver(plainStatus).observe($('status'),{childList:true,characterData:true,subtree:true})},0);
 let actQ=[],actT=null;
 function act(k,t){actQ.push({at:Date.now(),k,t:String(t||'').slice(0,600)});clearTimeout(actT);actT=setTimeout(actFlush,4000)}
 async function actFlush(){if(!actQ.length||!syncOn())return;const items=actQ.splice(0,60);
