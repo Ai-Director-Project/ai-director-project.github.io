@@ -344,6 +344,17 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
     </section>
 
     <section>
+      <details id="actBox">
+        <summary class="btn" style="list-style:none;display:block">What she’s been doing ▾</summary>
+        <div style="margin-top:10px">
+          <p class="empty">Every wake-up, tool she used, toy command and failure, newest first (last 30 days). Problems show in red.</p>
+          <div class="row" style="margin:8px 0"><button class="btn" id="actRefresh">Refresh</button><button class="btn" id="actCopy">Copy for Claude</button><label class="empty" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="actProbs"> Problems only</label></div>
+          <div id="actList" style="font-size:13px;line-height:1.4"></div>
+        </div>
+      </details>
+    </section>
+
+    <section>
       <h3>Name shown at top</h3>
       <input id="nameInput" class="btn" style="width:100%;box-sizing:border-box" maxlength="30">
     </section>
@@ -544,7 +555,7 @@ async function toyCall(f){
 function toyOk(r){return !!r&&(r.success===true||r.success==='true'||+r.code===200)}
 function toyWhy(r){if(!r)return 'no answer';if(r.neterr)return 'couldn\u2019t reach Make';if(r.raw)return /accepted/i.test(r.raw)?'not run (locked by VOIDLOCK, or the toy is offline)':r.raw.slice(0,80);return r.message||r.error||('code '+r.code)}
 let toyLog=[];
-function logToy(t){toyLog.push(new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' '+t);toyLog=toyLog.slice(-6)}
+function logToy(t){act('toy',t);toyLog.push(new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' '+t);toyLog=toyLog.slice(-6)}
 async function checkToy(t){const k=lovKey(t.n);if(!k)return null;
   const r=await toyCall({action:k+'_VIBRATE',confirmation:'YES',intensity:'0',duration_s:'1'});
   t.conn=toyOk(r);saveToys();return [t.n,t.conn,toyWhy(r)]}
@@ -795,7 +806,7 @@ $('sessStart').onclick=()=>{if(!confirm('Start a fresh session? This clears the 
 async function kickoff(){if(!apiKey||busy)return;busy=true;
   history.push({who:'me',hide:true,text:'[The app: Tim just cleared the chat to start fresh. Your memory, notes, plan and ledger are still there. Say hello in character and get things going.]'});saveHistory();
   const t=bubble('typing…','them typing');
-  try{handleReply(t,await askGrok())}catch(e){t.remove();markLatest();note(e&&e.msg?e.msg:'Couldn\u2019t reach her. Say hi to start.',e&&e.link)}
+  try{handleReply(t,await askGrok())}catch(e){t.remove();markLatest();act('error','Start: '+(e&&e.msg||e&&e.message||'couldn\u2019t reach her'));note(e&&e.msg?e.msg:'Couldn\u2019t reach her. Say hi to start.',e&&e.link)}
   busy=false}
 let sessTick=null;
 function sessStatus(){clearInterval(sessTick);const upd=()=>{if(check)return;const base=(settings.name||'Vesper')+(store.get('train',false)?' · training':' · online');
@@ -839,6 +850,29 @@ function saveMem(noSync){store.set('mem',mem);renderMem();if(!noSync)syncSoon()}
 /* share memory between devices through the Cloudflare helper */
 const HELPER='https://home-helper.timlangham73.workers.dev';
 let syncCode=store.get('syncCode','');let syncT=null;
+/* activity log (6 Dec): what Vesper and the app did, sent to the helper in small batches so it can be reviewed later */
+let actQ=[],actT=null;
+function act(k,t){actQ.push({at:Date.now(),k,t:String(t||'').slice(0,600)});clearTimeout(actT);actT=setTimeout(actFlush,4000)}
+async function actFlush(){if(!actQ.length||!syncOn())return;const items=actQ.splice(0,60);
+  try{const r=await fetch(HELPER+'/activity',{method:'POST',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({items,dev:/android/i.test(navigator.userAgent)?'tablet':'phone'})});if(!r.ok)throw 0}
+  catch(e){actQ=items.concat(actQ).slice(-200)}
+  if(actQ.length){clearTimeout(actT);actT=setTimeout(actFlush,60000)}}
+let actData=[];
+async function actLoad(){const el=$('actList');if(!syncOn()){el.textContent='Connect this device to the helper first.';return}
+  el.textContent='Loading…';await actFlush();
+  try{const r=await fetch(HELPER+'/activity',{headers:{'X-Code':syncCode}});actData=await r.json();if(!Array.isArray(actData))throw 0}catch(e){el.textContent='Couldn\u2019t load it.';return}
+  actShow()}
+const actBad=x=>/^(error|tool-fail)$/.test(x.k)||/didn.t work|couldn.t|failed|not run|refused/i.test(x.t);
+function actShow(){const el=$('actList');const probs=$('actProbs').checked;const list=actData.filter(x=>!probs||actBad(x)).slice(-150).reverse();
+  el.innerHTML='';if(!list.length){el.textContent=probs?'No problems logged.':'Nothing logged yet.';return}
+  let day='';for(const x of list){const d=new Date(x.at);const ds=d.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});
+    if(ds!==day){day=ds;const h=document.createElement('div');h.style.cssText='font-weight:600;margin:10px 0 4px';h.textContent=ds;el.appendChild(h)}
+    const r=document.createElement('div');r.style.cssText='margin:3px 0'+(actBad(x)?';color:#ff6b6b':'');
+    r.textContent=d.toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'})+' · '+x.k+' · '+x.t;el.appendChild(r)}}
+function actText(){return 'VESPER ACTIVITY LOG ('+new Date().toLocaleString()+')\n'+actData.slice(-400).map(x=>new Date(x.at).toLocaleString('en-AU')+' ['+x.k+(x.s&&x.s!=='helper'?', '+x.s:'')+'] '+x.t).join('\n')}
+setTimeout(()=>{const b=$('actBox');if(!b)return;b.addEventListener('toggle',()=>{if(b.open)actLoad()});$('actRefresh').onclick=actLoad;$('actProbs').onchange=actShow;
+  $('actCopy').onclick=async()=>{if(!actData.length)await actLoad();try{await navigator.clipboard.writeText(actText());toast('Copied. Paste it to Claude.')}catch(e){toast('Couldn\u2019t copy')}}},0);
+window.addEventListener('pagehide',()=>{if(actQ.length&&syncOn())try{fetch(HELPER+'/activity',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({items:actQ.splice(0,60)})})}catch(e){}});
 function syncOn(){return syncCode&&!HELPER.includes('REPLACE')}
 function syncSoon(){if(!syncOn())return;clearTimeout(syncT);syncT=setTimeout(syncMem,3000)}
 function mergeMem(a,b){const gone=[...new Set([...(a.gone||[]),...(b.gone||[])])].slice(-3000);const g=new Set(gone);const seen=new Set();const f=[];
@@ -1251,6 +1285,7 @@ async function askGrok(extra,fast){
       const name=c.function&&c.function.name;let out;
       try{out=await runTool(name,a)}catch(e){out='That didn’t work (app error).'}
       done.push(name+(Object.keys(a).length?' '+JSON.stringify(a):'')+' → '+out);
+      act(/didn.t work|couldn.t|failed|error|not run/i.test(String(out))?'tool-fail':'tool',name+(Object.keys(a).length?' '+JSON.stringify(a).slice(0,250):'')+' → '+String(out).slice(0,300));
       msgs.push({role:'tool',tool_call_id:c.id,content:String(out)})}
     if(!useTools)break}
   if(!reply&&!fast&&!done.some(x=>x.startsWith('send_message'))){useTools=false;const m=await once();reply=m&&m.content||''}
@@ -1350,7 +1385,7 @@ async function drainQ(){if(draining)return;draining=true;
   while(sendQ.length){while(busy)await new Promise(r=>setTimeout(r,400));if(!sendQ.length)break;
     busy=true;sendQ.splice(0).forEach(m=>history.push(m));saveHistory();
     const t=bubble('typing…','them typing');
-    try{handleReply(t,await askGrok())}catch(e){t.remove();markLatest();note(e&&e.msg?e.msg:'Couldn’t reach Grok. Check your internet and try again.',e&&e.link)}
+    try{handleReply(t,await askGrok())}catch(e){t.remove();markLatest();act('error','Reply failed: '+(e&&e.msg||e&&e.message||'couldn’t reach Grok'));note(e&&e.msg?e.msg:'Couldn’t reach Grok. Check your internet and try again.',e&&e.link)}
     busy=false;chat.scrollTop=chat.scrollHeight}
   draining=false}
 async function send(){

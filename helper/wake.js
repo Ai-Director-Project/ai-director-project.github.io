@@ -4,6 +4,7 @@
 // discreet notification), sets a photo check, sets her next wake-up, or stays quiet.
 // Limits agreed with Tim: no wake-ups 10pm-7am (his time) and at most 8 a day.
 import { pushAll } from "./push.js";
+import { logAct } from "./activity.js";
 
 const TZ = "Australia/Hobart";
 const MODEL = "grok-4.20-0309-non-reasoning";
@@ -42,20 +43,23 @@ export async function dueWake(env) {
   if (!w || !w.due || w.due - Date.now() > 58000) return;
   const now = Date.now();
   // quiet hours and daily cap: move it rather than drop it
-  if (quiet(now)) { w.due = nextAllowed(now, false); await env.STORE.put("wake", JSON.stringify(w)); return; }
+  if (quiet(now)) { w.due = nextAllowed(now, false); await env.STORE.put("wake", JSON.stringify(w)); await logAct(env, { k: "wake", t: "Wake-up" + (w.note ? " (\"" + w.note + "\")" : "") + " fell in quiet hours; moved to " + stamp(w.due) }); return; }
   const cnt = (await env.STORE.get("wakecnt", "json")) || {};
   const today = dayOf(now);
-  if (cnt.day === today && cnt.n >= MAX_PER_DAY) { w.due = nextAllowed(now, true); await env.STORE.put("wake", JSON.stringify(w)); return; }
+  if (cnt.day === today && cnt.n >= MAX_PER_DAY) { w.due = nextAllowed(now, true); await env.STORE.put("wake", JSON.stringify(w)); await logAct(env, { k: "wake", t: "Daily limit of " + MAX_PER_DAY + " wake-ups reached; moved to " + stamp(w.due) }); return; }
   await env.STORE.delete("wake");
   await env.STORE.put("wakecnt", JSON.stringify({ day: today, n: (cnt.day === today ? cnt.n : 0) + 1 }));
-  await runWake(env, w).catch(e => console.log("wake failed", e && e.message));
+  const log = [];
+  try { await runWake(env, w, log); }
+  catch (e) { console.log("wake failed", e && e.message); log.push({ k: "error", t: "Wake-up crashed: " + (e && e.message || e) }); }
+  await logAct(env, [{ k: "wake", t: "Woke up (" + ((cnt.day === today ? cnt.n : 0) + 1) + " of " + MAX_PER_DAY + " today)" + (w.note ? ": \"" + w.note + "\"" : "") }].concat(log));
 }
 
-async function runWake(env, w) {
+async function runWake(env, w, log = []) {
   const key = await env.STORE.get("xai_key");
   const sys = await env.STORE.get("sys", "json");
   const chat = (await env.STORE.get("chat", "json")) || { history: [], cleared: 0 };
-  if (!key || !sys || !sys.text) return;
+  if (!key || !sys || !sys.text) { log.push({ k: "error", t: "Couldn\u2019t wake her: " + (!key ? "no Grok key stored in the helper" : "her instructions aren\u2019t stored in the helper yet (open the app once)") }); return; }
   const now = Date.now();
   const hist = (chat.history || []).slice(-20);
   const mine = hist.filter(m => m.who === "me" && !m.hide && m.at);
@@ -77,10 +81,10 @@ async function runWake(env, w) {
     headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
     body: JSON.stringify({ model: MODEL, messages: msgs, max_tokens: 600 })
   });
-  if (!r.ok) return;
+  if (!r.ok) { log.push({ k: "error", t: "Grok refused the wake-up (code " + r.status + "): " + (await r.text().catch(() => "")).slice(0, 200) }); return; }
   const d = await r.json().catch(() => null);
   const reply = String(d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content || "").trim();
-  if (!reply) return;
+  if (!reply) { log.push({ k: "error", t: "Grok sent back an empty reply" }); return; }
 
   const done = [];
   // next wake-up
@@ -121,4 +125,5 @@ async function runWake(env, w) {
   cur.updated = Date.now();
   await env.STORE.put("chat", JSON.stringify(cur));
   if (text) await pushAll(env, { title: "Reminder", body: "You have 1 new reminder", id: "msg" });
+  log.push({ k: text ? "message" : "quiet", t: (text ? "Messaged him: \"" + text.slice(0, 200) + (text.length > 200 ? "…" : "") + "\"" : "Chose to stay quiet") + (done.length ? ". Also: " + done.join("; ") : "") + (wm ? "" : ". Set no next wake-up") });
 }

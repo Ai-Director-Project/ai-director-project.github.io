@@ -2,6 +2,7 @@
 // No secrets live in this file. The first device to set a sync code claims it; it is kept in Cloudflare storage.
 import { vapidKeys, pushAll, duePush } from "./push.js";
 import { dueWake, wakeDue } from "./wake.js";
+import { logAct, readAct, READ_HASH, sha256 } from "./activity.js";
 const ORIGIN = "https://ai-director-project.github.io";
 // Make.com main scenario ("Grok Director - VOIDLOCK and phone interface")
 const MAIN_HOOK = "https://hook.eu1.make.com/e06iqpjn3y05qtidxbhamyi26tnt4wdb";
@@ -85,6 +86,15 @@ export default {
       return new Response(text, { headers: { ...cors, "Access-Control-Allow-Origin": "*", "Content-Type": "text/plain" } });
     }
 
+    // activity log, read-only for Claude with its own token (?t=...), so the sync code never has to be shared
+    if (path === "/activity/view" && req.method === "GET") {
+      const t = new URL(req.url).searchParams.get("t") || "";
+      if (!t || (await sha256(t)) !== READ_HASH) return reply({ error: "wrong token" }, 401);
+      const days = Math.min(30, Math.max(1, +new URL(req.url).searchParams.get("days") || 7));
+      const cut = Date.now() - days * 86400000;
+      return reply((await readAct(env)).filter(x => x.at >= cut));
+    }
+
     if (!saved || sent !== saved) return reply({ error: "wrong code" }, 401);
 
     if (path === "/pair" && req.method === "POST") {
@@ -134,6 +144,13 @@ export default {
       const w = { due: wakeDue(b), note: String(b.note || "").slice(0, 120), at: Date.now() };
       await env.STORE.put("wake", JSON.stringify(w));
       return reply({ ok: true, wake: w });
+    }
+    if (path === "/activity" && req.method === "GET") return reply(await readAct(env));
+    if (path === "/activity" && req.method === "POST") {
+      const b = await req.json().catch(() => ({}));
+      const items = Array.isArray(b.items) ? b.items.slice(0, 60).map(x => ({ ...x, s: "app" + (b.dev ? ":" + String(b.dev).slice(0, 6) : "") })) : [];
+      await logAct(env, items);
+      return reply({ ok: true });
     }
     if (path === "/wake" && req.method === "GET") return reply((await env.STORE.get("wake", "json")) || {});
     if (path === "/mem" && req.method === "GET") {
