@@ -5,6 +5,7 @@
 // Limits agreed with Tim: no wake-ups 10pm-7am (his time) and at most 8 a day.
 import { pushAll } from "./push.js";
 import { logAct } from "./activity.js";
+import { growthText } from "./growth.js";
 
 const TZ = "Australia/Hobart";
 const MODEL = "grok-4.20-0309-non-reasoning";
@@ -72,6 +73,7 @@ async function runWake(env, w, log = []) {
     system += "\n\nTODAY\u2019S LEDGER: " + (tt.map(x => "#" + x.id + " " + (x.kind === "standing" ? "[standing rule] " : "") + x.t + " (" + (x.kind === "standing" ? "until " : "due ") + stamp(x.due) + (x.status === "open" && x.due < now ? ", OVERDUE" : "") + "): " + x.status).join("; ") || "no tasks yet") + ". Orgasm permission today: " + (chat.ledger.perm && dayOf(chat.ledger.perm.at || 0) === d ? (chat.ledger.perm.allowed ? "allowed" : "denied") : "not decided") + ". If he has already reported on a task in the chat, record it with a tag like [RESULT #3 done] (done, late, missed, broken or ended); otherwise ask him about overdue tasks.";
   }
   if (chat.ledger && chat.ledger.train) { const tr = chat.ledger.train; system += "\n\nTRAINING: level " + tr.level + " of 5. Protocols in force: " + ((tr.protocols || []).join("; ") || "none yet") + "."; }
+  system += growthText(await env.STORE.get("growth", "json"));
   if (chat.cage && chat.cage.since) system += "\nChastity cage: " + (chat.cage.on ? "ON since " : "OFF since ") + stamp(chat.cage.since) + ".";
   const msgs = [{ role: "system", content: system }].concat(hist.map(m => ({ role: m.who === "me" ? "user" : "assistant", content: (m.who === "me" && m.at ? "[sent " + stamp(m.at) + "] " : "") + m.text })));
   msgs.push({ role: "user", content: "[The app: your self wake-up" + (w.note ? " (\"" + w.note + "\")" : "") + " has come round. The app is CLOSED and Tim is not looking at it; this is you reaching out on your own. Look at your plan, the time and where things were left, then decide. You can: write him one short message (he gets a discreet notification and reads it when he opens the app); add [PHOTO 0 front] or [PHOTO 0 back] for a photo check right now (or a number of minutes ahead); add [WAKE 90] or [WAKE 60-180] to set your next wake-up in minutes (a range picks a random moment); You can't use toys or the key box from here. Remember he may not be alone: keep it discreet unless he has said he's private. If there's nothing worth saying, reply with just [QUIET] (you can still add a [WAKE ...]).]" });

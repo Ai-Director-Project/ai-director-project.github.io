@@ -161,7 +161,7 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
     <div class="lafrow"><span>Liked it</span><input type="range" id="lafL" min="1" max="10" step="1"><b id="lafLv"></b></div>
     <div class="lafrow"><span>Arousal</span><input type="range" id="lafA" min="0" max="10" step="1"><b id="lafAv"></b></div>
     <div class="lafrow"><span>Did it?</span><div class="row" style="gap:6px;flex:1"><button class="tab" data-f="Y">Yes</button><button class="tab" data-f="P">Partly</button><button class="tab" data-f="N">No</button></div></div>
-    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" id="lafX">✕</button><button class="btn primary" id="lafSend">Send</button></div>
+    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" id="lafSurp" style="margin-right:auto">😮 That surprised me</button><button class="btn" id="lafX">✕</button><button class="btn primary" id="lafSend">Send</button></div>
   </div>
   <div class="lockbar" id="lockBar" hidden><span>🔒 Toys locked by VOIDLOCK</span><button class="btn" id="unlockBtn">Unlock</button></div>
   <div class="cam-menu" id="camMenu" hidden><button class="btn" data-cam="front">Front camera</button><button class="btn" data-cam="back">Back camera</button><button class="btn" data-cam="library">From my photos</button></div>
@@ -341,6 +341,18 @@ select{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--
       <h3>Her notes from past sessions</h3>
       <div id="notesList" class="choice"></div>
       <p class="empty" style="margin-top:6px">Her medium-term memory. Each dot is a different day the note came back (●○○ new, ●●○ twice). On its 3rd day it moves to her long-term memory; a note left unused for a month fades. Repeats on the same day don’t count. Tap ✕ twice to delete one.</p>
+    </section>
+
+    <section>
+      <details id="grBox">
+        <summary class="btn" style="list-style:none;display:block">Her growth ▾</summary>
+        <div style="margin-top:10px;font-size:14px;line-height:1.45">
+          <p class="empty">Her permanent goal, a nightly self-review (about 9:30pm), this week against last week, the experiment she's testing and what she's learnt. Measured per chance, so busy days don't count against her.</p>
+          <div id="grBody" style="margin-top:8px">Loading…</div>
+          <div class="row" style="margin-top:10px"><input id="grAdd" class="btn" style="flex:1;min-width:0" placeholder="Teach her a lesson (e.g. I love countdowns)" maxlength="240"><button class="btn" id="grAddGo">Add</button></div>
+          <div class="row" style="margin-top:8px"><button class="btn" id="grRefresh">Refresh</button><button class="btn" id="grRun">Do tonight's review now</button></div>
+        </div>
+      </details>
     </section>
 
     <section>
@@ -851,12 +863,35 @@ function saveMem(noSync){store.set('mem',mem);renderMem();if(!noSync)syncSoon()}
 const HELPER='https://home-helper.timlangham73.workers.dev';
 let syncCode=store.get('syncCode','');let syncT=null;
 /* activity log (6 Dec): what Vesper and the app did, sent to the helper in small batches so it can be reviewed later */
+let growthTxt=store.get('growthTxt','');
 let actQ=[],actT=null;
 function act(k,t){actQ.push({at:Date.now(),k,t:String(t||'').slice(0,600)});clearTimeout(actT);actT=setTimeout(actFlush,4000)}
 async function actFlush(){if(!actQ.length||!syncOn())return;const items=actQ.splice(0,60);
   try{const r=await fetch(HELPER+'/activity',{method:'POST',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({items,dev:/android/i.test(navigator.userAgent)?'tablet':'phone'})});if(!r.ok)throw 0}
   catch(e){actQ=items.concat(actQ).slice(-200)}
   if(actQ.length){clearTimeout(actT);actT=setTimeout(actFlush,60000)}}
+let grData=null;
+async function grCall(path,body){const o={headers:{'Content-Type':'application/json','X-Code':syncCode}};if(body!==undefined){o.method='POST';o.body=JSON.stringify(body)}
+  const r=await fetch(HELPER+path,o);if(!r.ok)throw 0;grData=await r.json();grShow();return grData}
+async function grLoad(){if(!syncOn()){$('grBody').textContent='Connect this device to the helper first.';return}$('grBody').textContent='Loading\u2026';try{await grCall('/growth')}catch(e){$('grBody').textContent='Couldn\u2019t load it.'}}
+function grShow(){const g=grData,el=$('grBody');el.innerHTML='';if(!g)return;const add=(tag,txt,css)=>{const e=document.createElement(tag);e.textContent=txt;if(css)e.style.cssText=css;el.appendChild(e);return e};
+  add('div','Goal: '+g.goal,'font-weight:600;margin-bottom:8px');
+  const t=g.week&&g.week.thisWeek,l=g.week&&g.week.lastWeek;const f=(v,u)=>v===null||v===undefined?'\u2013':v+(u||'');
+  const tb=add('table','', 'width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:13px');
+  const rows=[['','This week','Last week'],['Tasks done (of chances)',f(t&&t.completion,'%'),f(l&&l.days?l.completion:null,'%')],['Liked',f(t&&t.liked,'/10'),f(l&&l.days?l.liked:null,'/10')],['Your reply time',f(t&&t.reply,' min'),f(l&&l.days?l.reply:null,' min')],['You came to her first (a day)',f(t&&t.starts),f(l&&l.days?l.starts:null)],['Surprises',f(t&&t.surprises),f(l&&l.days?l.surprises:null)],['Tasks given',f(t&&t.given),f(l&&l.days?l.given:null)],['Problems',f(t&&t.problems),f(l&&l.days?l.problems:null)],['Days measured',f(t&&t.days),f(l&&l.days)]];
+  rows.forEach((r,i)=>{const tr=document.createElement('tr');r.forEach((c,j)=>{const td=document.createElement(i?'td':'th');td.textContent=c;td.style.cssText='padding:3px 4px;text-align:'+(j?'center':'left')+';border-bottom:1px solid rgba(255,255,255,.1)';tr.appendChild(td)});tb.appendChild(tr)});
+  if(g.experiment){const e=add('div','Experiment (tried '+g.experiment.tries+' of 3): '+g.experiment.t,'margin:6px 0');const x=document.createElement('button');x.className='btn';x.textContent='Cancel';x.style.marginLeft='8px';x.onclick=async()=>{try{await grCall('/growth/edit',{dropExperiment:true});toast('Experiment cancelled')}catch(e){toast('Couldn\u2019t change it')}};e.appendChild(x)}
+  else add('div','Experiment: none yet (she picks one at her next review).','margin:6px 0');
+  if(g.ingredient)add('div','Today\u2019s random ingredient: '+g.ingredient,'margin:6px 0');
+  add('div','Mix: '+(100-(g.newPct||30))+'% proven favourites, '+(g.newPct||30)+'% new ideas','margin:6px 0');
+  add('div','What she\u2019s learnt','font-weight:600;margin-top:10px');
+  if(!(g.lessons||[]).length)add('div','Nothing yet.','opacity:.7');
+  (g.lessons||[]).forEach((x,i)=>{const r=add('div','','display:flex;gap:8px;align-items:flex-start;margin:4px 0');const sp=document.createElement('span');sp.style.flex='1';sp.textContent=(x.perm?'\u2705 ':'\ud83e\uddea ')+x.t+(x.perm?'':' (confirmed '+(x.ok||1)+' of 3)');r.appendChild(sp);const b=document.createElement('button');b.className='x';b.textContent='\u2715';b.setAttribute('aria-label','Remove');b.onclick=async()=>{try{await grCall('/growth/edit',{drop:i});toast('Removed')}catch(e){toast('Couldn\u2019t change it')}};r.appendChild(b)});
+  const rv=(g.reviews||[]).slice(-5).reverse();if(rv.length){add('div','Her recent reviews','font-weight:600;margin-top:10px');rv.forEach(x=>add('div',x.day+': '+x.summary,'margin:4px 0;opacity:.85'))}
+  const dn=(g.done||[]).slice(-5).reverse();if(dn.length){add('div','Past experiments','font-weight:600;margin-top:10px');dn.forEach(x=>add('div',(x.verdict==='kept'?'\u2705 ':'\u274c ')+x.t,'margin:4px 0;opacity:.85'))}}
+setTimeout(()=>{const b=$('grBox');if(!b)return;b.addEventListener('toggle',()=>{if(b.open)grLoad()});$('grRefresh').onclick=grLoad;
+  $('grRun').onclick=async()=>{$('grRun').disabled=true;$('grBody').textContent='She\u2019s reviewing today\u2026 (up to a minute)';try{await grCall('/growth/review',{});toast('Review done')}catch(e){$('grBody').textContent='The review didn\u2019t finish. Check "What she\u2019s been doing".'}$('grRun').disabled=false};
+  $('grAddGo').onclick=async()=>{const v=$('grAdd').value.trim();if(!v)return;try{await grCall('/growth/edit',{addLesson:v});$('grAdd').value='';toast('Lesson added')}catch(e){toast('Couldn\u2019t add it')}}},0);
 let actData=[];
 async function actLoad(){const el=$('actList');if(!syncOn()){el.textContent='Connect this device to the helper first.';return}
   el.textContent='Loading…';await actFlush();
@@ -898,6 +933,7 @@ async function syncChat(){if(!syncOn())return;if(busy){chatSoon();return}
     if(d.plan&&(+d.plan.at||0)>(+plan.at||0)){plan=d.plan;store.set('plan',plan)}
     if('wake' in d){hwake=d.wake;store.set('hwake',hwake)}
     if(d.ledger&&(+d.ledger.at||0)>(+ledger.at||0)){ledger=d.ledger;store.set('ledger',ledger)}
+    if(typeof d.growthText==='string'){growthTxt=d.growthText;store.set('growthTxt',growthTxt)}
     if(d.chk&&/^hw-/.test(d.chk.id||'')){const seen=store.get('hwSeen',[]);if(!seen.includes(d.chk.id)){store.set('hwSeen',seen.concat(d.chk.id).slice(-20));if(!check){check={id:d.chk.id,due:d.chk.due,cam:d.chk.cam||'front',win:d.chk.win||settings.winSec||0};checkSetAt=Date.now();store.set('check',check);store.set('checkSetAt',checkSetAt);try{renderCheck()}catch(e){}}}}
     if((+d.cleared||0)>chatCleared){chatCleared=+d.cleared;store.set('chatCleared',chatCleared)}
     const merged=d.history.filter(m=>(m.at||0)>=chatCleared).slice(-60);
@@ -1108,7 +1144,7 @@ function ledgerText(){const now=Date.now(),d=today();
   return learn+'\n\nTODAY’S LEDGER: one-off tasks set today: '+ledger.tasks.filter(x=>x.day===d&&x.kind!=='standing').length+' (minimum 4).\n'+lines.join('\n')+'\nOrgasm permission today: '+p+'.'}
 async function thinkHard(q){
   const recent=history.filter(m=>!m.hide).slice(-16).map(m=>(m.who==='me'?'TIM':'VESPER')+(m.at?' ['+stamp(m.at)+']':'')+': '+m.text).join('\n');
-  const sys="You are the private planning mind of Vesper, Tim's demanding, flirty mistress in his adult chat app. Think carefully and concretely. Answer Vesper's question with a plan she can use straight away: specific tasks with exact times, deadlines, how each is checked (photo, timed reply, his word) and what tools to use (set_task, photo_check, wake_later, toy, timers). Respect everything in his memory under MUST ALWAYS RESPECT, his privacy right now, and the rules below. Be bold, vivid and varied, never lazy, vague or generic, never just mental tasks with no check. Start from his task bank, his favourites and what he is into; remix and escalate them, and invent fresh twists he has never had. When asked for tasks, give 3 options of different flavour (one teasing, one bold, one wildcard), each fully specified with numbered steps (4 to 10): what he does, for how long, and what Vesper asks him after that step. Reply in short plain notes, not in character."+memPrompt()+playPrompt()+CORE+TASK_LIBRARY+trainText()+bankText()+planText()+ledgerText()+nowText();
+  const sys="You are the private planning mind of Vesper, Tim's demanding, flirty mistress in his adult chat app. Think carefully and concretely. Answer Vesper's question with a plan she can use straight away: specific tasks with exact times, deadlines, how each is checked (photo, timed reply, his word) and what tools to use (set_task, photo_check, wake_later, toy, timers). Respect everything in his memory under MUST ALWAYS RESPECT, his privacy right now, and the rules below. Be bold, vivid and varied, never lazy, vague or generic, never just mental tasks with no check. Start from his task bank, his favourites and what he is into; remix and escalate them, and invent fresh twists he has never had. When asked for tasks, give 3 options of different flavour (one teasing, one bold, one wildcard), each fully specified with numbered steps (4 to 10): what he does, for how long, and what Vesper asks him after that step. Reply in short plain notes, not in character."+memPrompt()+playPrompt()+CORE+TASK_LIBRARY+trainText()+bankText()+planText()+ledgerText()+growthTxt+nowText();
   const body=m=>JSON.stringify({model:m,max_tokens:6000,reasoning_effort:'high',messages:[{role:'system',content:sys},{role:'user',content:'Recent chat:\n'+recent+'\n\nVesper asks: '+q}]});
   try{let r=await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:body(THINK_MODEL)});
     if(!r.ok)return 'Thinking failed ('+r.status+'). Decide yourself, carefully.';
@@ -1254,7 +1290,7 @@ async function askGrok(extra,fast){
   const tr=store.get('train',false);const km=tr?null:keyMoment();
   const msgs=[{role:'system',content:(tr?TRAIN_RULES+'\n\n(Her normal character, for reference only while training:)\n':'')+(persona||DEFAULT_PERSONA)+(tr?'':CORE+EXAMPLES)+memPrompt()+collPrompt()+sessPrompt()+(tr?TRAIN_RULES:'')}].concat(history.slice(-KEEP).map(m=>({role:m.who==='me'?'user':'assistant',content:(m.who==='me'&&m.at?'[sent '+stamp(m.at)+'] ':'')+m.text})));
   if(!tr)upSys(msgs[0].content);
-  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText())+nowText()+voiceText()+(tr?'':bkText(km)+chatKeyText(km))+'\n'+cageText();
+  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText()+growthTxt)+nowText()+voiceText()+(tr?'':bkText(km)+chatKeyText(km))+'\n'+cageText();
   if(extra)msgs.push(extra);
   let useTools=true;
   /* key moment in a booked session: the reasoning model writes this reply */
@@ -1306,6 +1342,7 @@ function hideLaf(){clearTimeout(lafT);const p=$('laf');p.classList.add('gone');s
 $('laf').querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{lafF=lafF===b.dataset.f?'':b.dataset.f;lafVals();lafIdle()});
 $('lafX').onclick=hideLaf;
 $('lafSend').onclick=()=>{const l=$('lafL').value,a=$('lafA').value;sess.aro=+a;store.set('sess',sess);hideLaf();$('input').value='My feedback: liked it '+l+' out of 10, arousal '+a+' out of 10'+(lafF?', did the task: '+({Y:'yes',P:'partly',N:'no'})[lafF]:'')+'.';send()};
+$('lafSurp').onclick=()=>{const last=[...history].reverse().find(m=>m.who==='them'&&!m.hide);act('surprise',last?last.text.slice(0,300):'(no message)');history.push({who:'me',hide:true,text:'[The app: Tim tapped "that surprised me" on your last message. Something you did landed in a way he didn\u2019t expect; notice what it was.]'});saveHistory();hideLaf();toast('Noted 😮')};
 $('fbBtn').onclick=()=>{if($('laf').hidden)showLaf();else hideLaf()};
 let lafLast=store.get('lafLast',0);
 /* Vesper's photo collection: [KEEP: caption] keeps the photo just sent, [SHOW 3] shows #3 in the chat, [DROP 3] deletes it */
@@ -1507,7 +1544,7 @@ async function bkPlan(){const b=bkActive();if(!b||b.plan||b.planning||!apiKey)re
   const id=b.id,len=Math.round((b.end-b.start)/60000);
   const recent=history.filter(m=>!m.hide).slice(-16).map(m=>(m.who==='me'?'TIM':'VESPER')+(m.at?' ['+stamp(m.at)+']':'')+': '+clean(m.text)).join('\n');
   const shape='Reply with JSON only, no other text: {"title":"short name","goal":"one line","finish":["2-4 concrete checks that mean it is finished, agreed at the start"],"phases":[{"name":"","minutes":0,"goal":"","steps":["one instruction each, with what she asks him after it"],"fallback":"a smaller, gentler alternative if this phase isn’t working"}]}';
-  const sys="You are the private planning mind of Vesper, Tim's mistress in his adult chat app. Plan ONE booked session she will run live with him. Follow what he asked for exactly (if he asked for something non-sexual, keep it non-sexual). Respect his memory (especially MUST ALWAYS RESPECT), his privacy and the rules below: unless he said he will be alone, nothing anyone nearby could see, hear or guess (nothing spoken aloud, no visible postures). Common-sense safety: nothing left running unattended, nothing unsafe. 3 to 6 phases whose minutes add up to the session length; the first opens with the one setup question she needs answered; the last is a short closing (feedback, what worked, goodbye). 2 to 5 steps per phase, each a single, specific, doable instruction for where he will be. Vivid and imaginative, never generic."+memPrompt()+playPrompt()+CORE+trainText()+bankText()+ledgerText()+nowText();
+  const sys="You are the private planning mind of Vesper, Tim's mistress in his adult chat app. Plan ONE booked session she will run live with him. Follow what he asked for exactly (if he asked for something non-sexual, keep it non-sexual). Respect his memory (especially MUST ALWAYS RESPECT), his privacy and the rules below: unless he said he will be alone, nothing anyone nearby could see, hear or guess (nothing spoken aloud, no visible postures). Common-sense safety: nothing left running unattended, nothing unsafe. 3 to 6 phases whose minutes add up to the session length; the first opens with the one setup question she needs answered; the last is a short closing (feedback, what worked, goodbye). 2 to 5 steps per phase, each a single, specific, doable instruction for where he will be. Vivid and imaginative, never generic."+memPrompt()+playPrompt()+CORE+trainText()+bankText()+ledgerText()+growthTxt+nowText();
   const ask='Session booked: '+stamp(b.start)+' to '+hhmm(b.end)+' ('+len+' minutes)'+(b.place?', at/in '+b.place:'')+'. He asked for: '+b.request+'. '+(b.alone?'He said he will be alone.':'He has not said he will be alone.')+'\n\nRecent chat:\n'+recent;
   let out=null;const draft=await thinkJSON(sys,ask+'\n\nWrite the plan. '+shape);const d1=tidyPlan(grabJSON(draft));
   if(d1){const crit=await thinkJSON(sys,ask+'\n\nHere is a draft plan:\n'+JSON.stringify(d1)+'\n\nCritique it hard: is every step possible where he will be, discreet enough, safe, timed sensibly, varied, true to what he asked, with real fallbacks and a clear finish line? Then write the improved plan. '+shape);out=tidyPlan(grabJSON(crit))||d1}

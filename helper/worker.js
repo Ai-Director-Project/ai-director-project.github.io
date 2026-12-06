@@ -3,6 +3,7 @@
 import { vapidKeys, pushAll, duePush } from "./push.js";
 import { dueWake, wakeDue } from "./wake.js";
 import { logAct, readAct, READ_HASH, sha256 } from "./activity.js";
+import { dueReview, runReview, getGrowth, weekly, growthText } from "./growth.js";
 const ORIGIN = "https://ai-director-project.github.io";
 // Make.com main scenario ("Grok Director - VOIDLOCK and phone interface")
 const MAIN_HOOK = "https://hook.eu1.make.com/e06iqpjn3y05qtidxbhamyi26tnt4wdb";
@@ -26,7 +27,7 @@ export function mergeChat(a, b) {
 
 export default {
   async scheduled(event, env, ctx) {
-    if (env.STORE) ctx.waitUntil(Promise.all([duePush(env), dueWake(env)]));
+    if (env.STORE) ctx.waitUntil(Promise.all([duePush(env), dueWake(env), dueReview(env)]));
   },
   async fetch(req, env, ctx) {
     const cors = {
@@ -128,7 +129,7 @@ export default {
       const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage && merged.plan === old.plan && merged.ledger === old.ledger;
       if (!same) { merged.updated = Date.now(); await env.STORE.put("chat", JSON.stringify(merged)); }
       else merged.updated = old.updated || 0;
-      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, wake: (await env.STORE.get("wake", "json")) || null, chk: (await env.STORE.get("lastchk", "json")) || null });
+      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, wake: (await env.STORE.get("wake", "json")) || null, growthText: growthText(await env.STORE.get("growth", "json")), chk: (await env.STORE.get("lastchk", "json")) || null });
     }
     // Vesper's instructions, kept so the helper can wake her while the app is closed
     if (path === "/sys" && req.method === "PUT") {
@@ -144,6 +145,16 @@ export default {
       const w = { due: wakeDue(b), note: String(b.note || "").slice(0, 120), at: Date.now() };
       await env.STORE.put("wake", JSON.stringify(w));
       return reply({ ok: true, wake: w });
+    }
+    // Vesper's growth: scoreboard, lessons, experiment (see growth.js)
+    if (path === "/growth" && req.method === "GET") { const g = await getGrowth(env); return reply({ ...g, week: weekly(g.days || []) }); }
+    if (path === "/growth/review" && req.method === "POST") { const g = await getGrowth(env); const out = await runReview(env, g); return reply({ ...out, week: weekly(out.days || []) }); }
+    if (path === "/growth/edit" && req.method === "POST") {
+      const b = await req.json().catch(() => ({})); const g = await getGrowth(env);
+      if (Number.isInteger(b.drop) && g.lessons[b.drop]) { await logAct(env, { k: "growth", t: "Tim removed lesson: \"" + g.lessons[b.drop].t.slice(0, 150) + "\"", s: "app" }); g.lessons.splice(b.drop, 1); }
+      if (b.dropExperiment && g.experiment) { await logAct(env, { k: "growth", t: "Tim cancelled the experiment: \"" + g.experiment.t.slice(0, 150) + "\"", s: "app" }); g.experiment = null; }
+      if (typeof b.addLesson === "string" && b.addLesson.trim()) { g.lessons.push({ t: b.addLesson.trim().slice(0, 240), ok: 3, perm: true, at: Date.now(), by: "tim" }); await logAct(env, { k: "growth", t: "Tim added a lesson: \"" + b.addLesson.trim().slice(0, 150) + "\"", s: "app" }); }
+      await env.STORE.put("growth", JSON.stringify(g)); return reply({ ...g, week: weekly(g.days || []) });
     }
     if (path === "/activity" && req.method === "GET") return reply(await readAct(env));
     if (path === "/activity" && req.method === "POST") {
