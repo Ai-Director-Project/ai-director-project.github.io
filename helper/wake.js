@@ -6,6 +6,7 @@
 import { pushAll } from "./push.js";
 import { logAct } from "./activity.js";
 import { growthText } from "./growth.js";
+import { getNb, nbText, nbWrite, nbRead, nbDelete, NB_TOOLS } from "./notebook.js";
 
 const TZ = "Australia/Hobart";
 const MODEL = "grok-4.20-0309-non-reasoning";
@@ -75,17 +76,36 @@ async function runWake(env, w, log = []) {
   if (chat.ledger && chat.ledger.train) { const tr = chat.ledger.train; system += "\n\nTRAINING: level " + tr.level + " of 5. Protocols in force: " + ((tr.protocols || []).join("; ") || "none yet") + "."; }
   system += growthText(await env.STORE.get("growth", "json"));
   if (chat.cage && chat.cage.since) system += "\nChastity cage: " + (chat.cage.on ? "ON since " : "OFF since ") + stamp(chat.cage.since) + ".";
+  system += nbText(await getNb(env));
   const msgs = [{ role: "system", content: system }].concat(hist.map(m => ({ role: m.who === "me" ? "user" : "assistant", content: (m.who === "me" && m.at ? "[sent " + stamp(m.at) + "] " : "") + m.text })));
-  msgs.push({ role: "user", content: "[The app: your self wake-up" + (w.note ? " (\"" + w.note + "\")" : "") + " has come round. The app is CLOSED and Tim is not looking at it; this is you reaching out on your own. Look at your plan, the time and where things were left, then decide. You can: write him one short message (he gets a discreet notification and reads it when he opens the app); add [PHOTO 0 front] or [PHOTO 0 back] for a photo check right now (or a number of minutes ahead); add [WAKE 90] or [WAKE 60-180] to set your next wake-up in minutes (a range picks a random moment); You can't use toys or the key box from here. Remember he may not be alone: keep it discreet unless he has said he's private. If there's nothing worth saying, reply with just [QUIET] (you can still add a [WAKE ...]).]" });
+  msgs.push({ role: "user", content: "[The app: your self wake-up" + (w.note ? " (\"" + w.note + "\")" : "") + " has come round. The app is CLOSED and Tim is not looking at it; this is you reaching out on your own. Look at your plan, the time and where things were left, then decide. You can: write him one short message (he gets a discreet notification and reads it when he opens the app); add [PHOTO 0 front] or [PHOTO 0 back] for a photo check right now (or a number of minutes ahead); add [WAKE 90] or [WAKE 60-180] to set your next wake-up in minutes (a range picks a random moment); You can't use toys or the key box from here. Remember he may not be alone: keep it discreet unless he has said he's private. If there's nothing worth saying, reply with just [QUIET] (you can still add a [WAKE ...]).\nThis is also your own thinking time. Before you decide, you can use your tools: research something new (at most 1 this wake-up, " + WAKE_RESEARCH_PER_DAY + " a day across wake-ups), develop ideas or plans in your notebook, update your plan with set_plan, and save good task ideas with save_task_idea. Use them when they help you get better at owning him; you don't have to use any. Then finish with your message (or [QUIET]) and your next [WAKE ...].]" });
 
-  const r = await fetch("https://api.x.ai/v1/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
-    body: JSON.stringify({ model: MODEL, messages: msgs, max_tokens: 600 })
-  });
-  if (!r.ok) { log.push({ k: "error", t: "Grok refused the wake-up (code " + r.status + "): " + (await r.text().catch(() => "")).slice(0, 200) }); return; }
-  const d = await r.json().catch(() => null);
-  const reply = String(d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content || "").trim();
+  const tools = NB_TOOLS.concat(WAKE_TOOLS);
+  const call = async (withTools) => {
+    const r = await fetch("https://api.x.ai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+      body: JSON.stringify(withTools ? { model: MODEL, messages: msgs, max_tokens: 1500, tools } : { model: MODEL, messages: msgs, max_tokens: 600 })
+    });
+    if (!r.ok) { log.push({ k: "error", t: "Grok refused the wake-up (code " + r.status + "): " + (await r.text().catch(() => "")).slice(0, 200) }); return null; }
+    const d = await r.json().catch(() => null);
+    return d && d.choices && d.choices[0] && d.choices[0].message || null;
+  };
+  let reply = "", researched = 0;
+  for (let step = 0; step < 6; step++) {
+    const m = await call(step < 5);
+    if (!m) return;
+    const calls = Array.isArray(m.tool_calls) ? m.tool_calls : [];
+    if (!calls.length) { reply = String(m.content || "").trim(); break; }
+    msgs.push({ role: "assistant", content: m.content || "", tool_calls: calls });
+    for (const c of calls) {
+      let a = {}; try { a = JSON.parse(c.function && c.function.arguments || "{}"); } catch (e) { }
+      const name = c.function && c.function.name; let out;
+      try { out = await wakeTool(env, key, name, a, () => researched++ < 1); } catch (e) { out = "That didn't work (" + (e && e.message || "error") + ")."; }
+      log.push({ k: /didn.t work|failed|not saved|no research left/i.test(out) ? "tool-fail" : "tool", t: "(wake-up) " + name + " " + JSON.stringify(a).slice(0, 200) + " → " + String(out).slice(0, 250) });
+      msgs.push({ role: "tool", tool_call_id: c.id, content: String(out) });
+    }
+  }
   if (!reply) { log.push({ k: "error", t: "Grok sent back an empty reply" }); return; }
 
   const done = [];
@@ -128,4 +148,49 @@ async function runWake(env, w, log = []) {
   await env.STORE.put("chat", JSON.stringify(cur));
   if (text) await pushAll(env, { title: "Reminder", body: "You have 1 new reminder", id: "msg" });
   log.push({ k: text ? "message" : "quiet", t: (text ? "Messaged him: \"" + text.slice(0, 200) + (text.length > 200 ? "…" : "") + "\"" : "Chose to stay quiet") + (done.length ? ". Also: " + done.join("; ") : "") + (wm ? "" : ". Set no next wake-up") });
+}
+
+// tools she can use while waking with the app closed (added 6 Dec 2026)
+const WAKE_RESEARCH_PER_DAY = 3;
+const WAKE_TOOLS = [
+  { type: "function", function: { name: "research", description: "Search the internet for fresh ideas or facts. Costs real money: at most 1 per wake-up and " + WAKE_RESEARCH_PER_DAY + " a day. Save what you find in your notebook or as task ideas.", parameters: { type: "object", properties: { question: { type: "string" } }, required: ["question"] } } },
+  { type: "function", function: { name: "set_plan", description: "Replace your running plan (short and current: what is set, what is next, what you are building towards).", parameters: { type: "object", properties: { plan: { type: "string" } }, required: ["plan"] } } },
+  { type: "function", function: { name: "save_task_idea", description: "Save a task idea to his task folder, with full details.", parameters: { type: "object", properties: { task: { type: "string", description: "Short name and one-line summary" }, details: { type: "string" }, private: { type: "boolean", description: "true if it needs him alone" }, source: { type: "string", enum: ["online", "vesper"] } }, required: ["task"] } } }
+];
+
+async function wakeTool(env, key, name, a, mayResearch) {
+  if (name === "notebook_write") return await nbWrite(env, a);
+  if (name === "notebook_read") return await nbRead(env, a.page);
+  if (name === "notebook_delete") return await nbDelete(env, a.page);
+  if (name === "set_plan") {
+    const t = String(a.plan || "").trim().slice(0, 1500); if (!t) return "Not saved: the plan was empty.";
+    const c = (await env.STORE.get("chat", "json")) || { history: [] }; c.plan = { text: t, at: Date.now() }; c.updated = Date.now();
+    await env.STORE.put("chat", JSON.stringify(c)); return "Plan saved.";
+  }
+  if (name === "save_task_idea") {
+    const t = String(a.task || "").trim().slice(0, 240); if (t.length < 4) return "Not saved: too short.";
+    const c = (await env.STORE.get("chat", "json")) || { history: [] }; const L = c.ledger = c.ledger || { tasks: [] }; L.bank = L.bank || [];
+    if (L.bank.some(b => b.t.toLowerCase() === t.toLowerCase())) return "Already in his task folder.";
+    const id = Math.max(L.bankN || 0, ...L.bank.map(b => +b.id || 0)) + 1; L.bankN = id;
+    const b = { id, t, where: a.private ? "private" : "house", src: a.source === "online" ? "online" : "vesper", at: Date.now() };
+    if (a.details) b.details = String(a.details).trim().slice(0, 4000);
+    L.bank.push(b); L.bank = L.bank.slice(-150); L.at = Date.now(); c.updated = Date.now();
+    await env.STORE.put("chat", JSON.stringify(c)); return "Saved as task file #" + id + ".";
+  }
+  if (name === "research") {
+    if (!mayResearch()) return "No research left this wake-up (1 per wake-up).";
+    const today = dayOf(Date.now()); const cnt = (await env.STORE.get("wakeresearch", "json")) || {};
+    const n = cnt.day === today ? cnt.n : 0;
+    if (n >= WAKE_RESEARCH_PER_DAY) return "No research left today from wake-ups (limit " + WAKE_RESEARCH_PER_DAY + "). Use your notebook and imagination.";
+    await env.STORE.put("wakeresearch", JSON.stringify({ day: today, n: n + 1 }));
+    const sys = "You research for Vesper, the AI mistress in Tim\u2019s private adult app (he is a consenting adult). Use web search, at most 3 searches. Then give a short, practical summary (under 300 words): concrete ideas or facts she can use, written so she can turn them into tasks for Tim. Skip anything dangerous. List your main sources at the end (site names only).";
+    const body = m => JSON.stringify({ model: m, input: [{ role: "system", content: sys }, { role: "user", content: String(a.question || "").slice(0, 500) }], tools: [{ type: "web_search" }], max_output_tokens: 2500 });
+    let r = await fetch("https://api.x.ai/v1/responses", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key }, body: body(MODEL) });
+    if (r.status === 400 || r.status === 404) r = await fetch("https://api.x.ai/v1/responses", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key }, body: body("grok-4.7") });
+    if (!r.ok) { await env.STORE.put("wakeresearch", JSON.stringify({ day: today, n })); return "Research failed (" + r.status + ")."; }
+    const j = await r.json(); let t = j.output_text || "";
+    if (!t) for (const o of (j.output || [])) for (const c of (o.content || [])) if (c.type === "output_text" && c.text) t += c.text;
+    return (t ? String(t).slice(0, 3500) : "No results.") + "\n\n(Wake-up research " + (n + 1) + " of " + WAKE_RESEARCH_PER_DAY + " today. Keep what matters in your notebook.)";
+  }
+  return "Not available while the app is closed.";
 }
