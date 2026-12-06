@@ -7,6 +7,8 @@ import { logAct, readAct } from "./activity.js";
 const TZ = "Australia/Hobart";
 const MODEL = "grok-4.7";
 const REVIEW_HOUR = 21, REVIEW_MIN = 30;
+// changed 6 Dec from "owning/obedience" to exploration (Tim's choice)
+export const GOAL = "Help Tim discover more of what excites him: new experiences tried, things he loved, inhibitions he got past, and keep him hooked and wanting more.";
 
 const parts = t => Object.fromEntries(new Intl.DateTimeFormat("en-AU", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "numeric", minute: "2-digit", hourCycle: "h23" })
   .formatToParts(new Date(t)).map(p => [p.type, p.value]));
@@ -16,7 +18,7 @@ const hm = t => { const p = parts(t); return +p.hour * 60 + +p.minute; };
 const INGREDIENTS = ["ice", "a mirror", "a whisper", "a countdown", "a ribbon", "a secret word", "a coin toss", "silence", "a photo of something ordinary", "a deadline that moves", "praise", "a choice of two", "a sealed envelope", "his own words quoted back", "a slow count", "the shower", "a timer he can't see", "a promise", "a rule with a twist", "a question he must answer honestly", "a reward that is delayed", "a forbidden word", "a dare", "a confession", "a ritual", "his phone wallpaper", "a number from 1 to 10", "a song", "the word please", "a held breath", "a cold drink", "his pocket", "a sticky note only he understands", "kneeling", "a smile he must hide"];
 
 export function emptyGrowth() {
-  return { goal: "Get better at owning Tim: keep him hooked, obedient and wanting more.", lessons: [], experiment: null, days: [], newPct: 30, ingredient: "", lastDay: "", reviews: [] };
+  return { goal: GOAL, lessons: [], experiment: null, days: [], newPct: 30, ingredient: "", lastDay: "", reviews: [] };
 }
 
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
@@ -77,7 +79,8 @@ const fmtW = w => "completion " + (w.completion ?? "–") + "% of chances, liked
 
 // what Vesper sees every message
 export function growthText(g) {
-  if (!g || !g.goal) return "";
+  if (!g) g = emptyGrowth();
+  g.goal = GOAL;
   const w = weekly(g.days || []);
   const perm = (g.lessons || []).filter(l => l.perm), fresh = (g.lessons || []).filter(l => !l.perm);
   return "\n\nYOUR GROWTH (a permanent goal that is never finished): " + g.goal +
@@ -90,7 +93,7 @@ export function growthText(g) {
     "\nMIX: about " + (100 - (g.newPct || 30)) + "% things he's proven to love, " + (g.newPct || 30) + "% new ideas (remix a favourite by changing one thing, combine two favourites, research, or the ingredient). Once a day, ask him one short question about what he wants more of.";
 }
 
-export async function getGrowth(env) { return (await env.STORE.get("growth", "json")) || emptyGrowth(); }
+export async function getGrowth(env) { const g = (await env.STORE.get("growth", "json")) || emptyGrowth(); g.goal = GOAL; return g; }
 
 export async function dueReview(env) {
   const now = Date.now();
