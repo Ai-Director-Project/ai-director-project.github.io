@@ -5,7 +5,7 @@
 // Limits agreed with Tim: no wake-ups 10pm-7am (his time) and at most 8 a day.
 import { pushAll } from "./push.js";
 import { logAct } from "./activity.js";
-import { growthText } from "./growth.js";
+import { growthText, getGrowth } from "./growth.js";
 import { getNb, nbText, nbWrite, nbRead, nbDelete, NB_TOOLS } from "./notebook.js";
 import { newsText } from "./news.js";
 
@@ -75,7 +75,7 @@ async function runWake(env, w, log = []) {
     system += "\n\nTODAY\u2019S LEDGER: " + (tt.map(x => "#" + x.id + " " + (x.kind === "standing" ? "[standing rule] " : "") + x.t + " (" + (x.kind === "standing" ? "until " : "due ") + stamp(x.due) + (x.status === "open" && x.due < now ? ", OVERDUE" : "") + "): " + x.status).join("; ") || "no tasks yet") + ". Orgasm permission today: " + (chat.ledger.perm && dayOf(chat.ledger.perm.at || 0) === d ? (chat.ledger.perm.allowed ? "allowed" : "denied") : "not decided") + ". If he has already reported on a task in the chat, record it with a tag like [RESULT #3 done] (done, late, missed, broken or ended); otherwise ask him about overdue tasks.";
   }
   system += "\n\nTRAINING LEVELS AND PROTOCOLS: switched off (Tim\u2019s choice, 6 Dec). No rules, rituals or protocols; an occasional playful ritual is fine if it genuinely adds to the fun.";
-  system += growthText(await env.STORE.get("growth", "json"));
+  system += growthText(await getGrowth(env));
   if (chat.cage && chat.cage.since) system += "\nChastity cage: " + (chat.cage.on ? "ON since " : "OFF since ") + stamp(chat.cage.since) + ".";
   system += nbText(await getNb(env));
   system += newsText();

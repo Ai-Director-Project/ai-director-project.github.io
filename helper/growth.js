@@ -80,7 +80,7 @@ const fmtW = w => "completion " + (w.completion ?? "–") + "% of chances, liked
 // what Vesper sees every message
 export function growthText(g) {
   if (!g) g = emptyGrowth();
-  g.goal = GOAL;
+  if (!g.goal) g.goal = GOAL;
   const w = weekly(g.days || []);
   const perm = (g.lessons || []).filter(l => l.perm), fresh = (g.lessons || []).filter(l => !l.perm);
   return "\n\nYOUR GROWTH (a permanent goal that is never finished): " + g.goal +
@@ -93,7 +93,7 @@ export function growthText(g) {
     "\nMIX: about " + (100 - (g.newPct || 30)) + "% things he's proven to love, " + (g.newPct || 30) + "% new ideas (remix a favourite by changing one thing, combine two favourites, research, or the ingredient). Once a day, ask him one short question about what he wants more of.";
 }
 
-export async function getGrowth(env) { const g = (await env.STORE.get("growth", "json")) || emptyGrowth(); g.goal = GOAL; return g; }
+export async function getGrowth(env) { const g = (await env.STORE.get("growth", "json")) || emptyGrowth(); const who = await env.STORE.get("who", "json"); g.goal = (who && who.goal && who.goal.trim()) || GOAL; return g; }
 
 export async function dueReview(env) {
   const now = Date.now();

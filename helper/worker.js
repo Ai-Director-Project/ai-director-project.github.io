@@ -131,7 +131,7 @@ export default {
       const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage && merged.plan === old.plan && merged.ledger === old.ledger;
       if (!same) { merged.updated = Date.now(); await env.STORE.put("chat", JSON.stringify(merged)); }
       else merged.updated = old.updated || 0;
-      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, wake: (await env.STORE.get("wake", "json")) || null, growthText: growthText(await env.STORE.get("growth", "json")), notebookText: nbText(await getNb(env)), newsText: newsText(), chk: (await env.STORE.get("lastchk", "json")) || null });
+      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, wake: (await env.STORE.get("wake", "json")) || null, growthText: growthText(await getGrowth(env)), who: (await env.STORE.get("who", "json")) || null, notebookText: nbText(await getNb(env)), newsText: newsText(), chk: (await env.STORE.get("lastchk", "json")) || null });
     }
     // Vesper's instructions, kept so the helper can wake her while the app is closed
     if (path === "/sys" && req.method === "PUT") {
@@ -147,6 +147,13 @@ export default {
       const w = { due: wakeDue(b), note: String(b.note || "").slice(0, 120), at: Date.now() };
       await env.STORE.put("wake", JSON.stringify(w));
       return reply({ ok: true, wake: w });
+    }
+    // who she is: character, purpose and growth goal, shared between devices (edited in Settings)
+    if (path === "/who" && req.method === "GET") return reply((await env.STORE.get("who", "json")) || {});
+    if (path === "/who" && req.method === "POST") {
+      const b = await req.json().catch(() => ({})); const cur = (await env.STORE.get("who", "json")) || {};
+      if (+b.at > (+cur.at || 0)) await env.STORE.put("who", JSON.stringify({ persona: String(b.persona || "").slice(0, 6000), purpose: String(b.purpose || "").slice(0, 8000), goal: String(b.goal || "").slice(0, 500), at: +b.at }));
+      return reply({ ok: true });
     }
     // Vesper's notebook (notebook.js)
     if (path === "/notebook" && req.method === "GET") return reply(await getNb(env));
