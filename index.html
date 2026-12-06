@@ -906,6 +906,7 @@ let syncCode=store.get('syncCode','');let syncT=null;
 /* activity log (6 Dec): what Vesper and the app did, sent to the helper in small batches so it can be reviewed later */
 let growthTxt=store.get('growthTxt','');
 let notebookTxt=store.get('notebookTxt','');
+let newsTxt=store.get('newsTxt','');
 /* plain look: makes the app look like an ordinary planner; the header 🎨 button switches it */
 function applyPlain(on){document.body.classList.toggle('plain',!!on);store.set('plain',!!on);const b=$('plainBtn');if(b)b.textContent=on?'📋':'🎨';const c=$('plainOn');if(c)c.checked=!!on;
   const m=document.querySelector('meta[name=theme-color]');if(m)m.content=on?'#f4f5f7':'#140b10';plainStatus()}
@@ -992,6 +993,7 @@ async function syncChat(){if(!syncOn())return;if(busy){chatSoon();return}
     if(d.ledger&&(+d.ledger.at||0)>(+ledger.at||0)){ledger=d.ledger;store.set('ledger',ledger)}
     if(typeof d.growthText==='string'){growthTxt=d.growthText;store.set('growthTxt',growthTxt)}
     if(typeof d.notebookText==='string'){notebookTxt=d.notebookText;store.set('notebookTxt',notebookTxt)}
+    if(typeof d.newsText==='string'){newsTxt=d.newsText;store.set('newsTxt',newsTxt)}
     if(d.chk&&/^hw-/.test(d.chk.id||'')){const seen=store.get('hwSeen',[]);if(!seen.includes(d.chk.id)){store.set('hwSeen',seen.concat(d.chk.id).slice(-20));if(!check){check={id:d.chk.id,due:d.chk.due,cam:d.chk.cam||'front',win:d.chk.win||settings.winSec||0};checkSetAt=Date.now();store.set('check',check);store.set('checkSetAt',checkSetAt);try{renderCheck()}catch(e){}}}}
     if((+d.cleared||0)>chatCleared){chatCleared=+d.cleared;store.set('chatCleared',chatCleared)}
     const merged=d.history.filter(m=>(m.at||0)>=chatCleared).slice(-60);
@@ -1354,7 +1356,7 @@ async function askGrok(extra,fast){
   const tr=store.get('train',false);const km=tr?null:keyMoment();
   const msgs=[{role:'system',content:(tr?TRAIN_RULES+'\n\n(Her normal character, for reference only while training:)\n':'')+(persona||DEFAULT_PERSONA)+(tr?'':CORE+EXAMPLES)+memPrompt()+collPrompt()+sessPrompt()+(tr?TRAIN_RULES:'')}].concat(history.slice(-KEEP).map(m=>({role:m.who==='me'?'user':'assistant',content:(m.who==='me'&&m.at?'[sent '+stamp(m.at)+'] ':'')+m.text})));
   if(!tr)upSys(msgs[0].content);
-  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText()+growthTxt+notebookTxt)+nowText()+voiceText()+(tr?'':bkText(km)+chatKeyText(km))+'\n'+cageText();
+  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText()+growthTxt+notebookTxt+newsTxt)+nowText()+voiceText()+(tr?'':bkText(km)+chatKeyText(km))+'\n'+cageText();
   if(extra)msgs.push(extra);
   let useTools=true;
   /* key moment in a booked session: the reasoning model writes this reply */

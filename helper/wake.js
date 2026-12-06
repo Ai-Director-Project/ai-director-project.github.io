@@ -7,6 +7,7 @@ import { pushAll } from "./push.js";
 import { logAct } from "./activity.js";
 import { growthText } from "./growth.js";
 import { getNb, nbText, nbWrite, nbRead, nbDelete, NB_TOOLS } from "./notebook.js";
+import { newsText } from "./news.js";
 
 const TZ = "Australia/Hobart";
 const MODEL = "grok-4.20-0309-non-reasoning";
@@ -77,6 +78,7 @@ async function runWake(env, w, log = []) {
   system += growthText(await env.STORE.get("growth", "json"));
   if (chat.cage && chat.cage.since) system += "\nChastity cage: " + (chat.cage.on ? "ON since " : "OFF since ") + stamp(chat.cage.since) + ".";
   system += nbText(await getNb(env));
+  system += newsText();
   const msgs = [{ role: "system", content: system }].concat(hist.map(m => ({ role: m.who === "me" ? "user" : "assistant", content: (m.who === "me" && m.at ? "[sent " + stamp(m.at) + "] " : "") + m.text })));
   msgs.push({ role: "user", content: "[The app: your self wake-up" + (w.note ? " (\"" + w.note + "\")" : "") + " has come round. The app is CLOSED and Tim is not looking at it; this is you reaching out on your own. Look at your plan, the time and where things were left, then decide. You can: write him one short message (he gets a discreet notification and reads it when he opens the app); add [PHOTO 0 front] or [PHOTO 0 back] for a photo check right now (or a number of minutes ahead); add [WAKE 90] or [WAKE 60-180] to set your next wake-up in minutes (a range picks a random moment); You can't use toys or the key box from here. Remember he may not be alone: keep it discreet unless he has said he's private. If there's nothing worth saying, reply with just [QUIET] (you can still add a [WAKE ...]).\nThis is also your own thinking time. Before you decide, you can use your tools: research something new (at most 1 this wake-up, " + WAKE_RESEARCH_PER_DAY + " a day across wake-ups), develop ideas or plans in your notebook, update your plan with set_plan, and save good task ideas with save_task_idea. Use them when they help you get better at owning him; you don't have to use any. Then finish with your message (or [QUIET]) and your next [WAKE ...].]" });
 

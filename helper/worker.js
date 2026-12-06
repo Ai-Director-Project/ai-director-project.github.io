@@ -5,6 +5,7 @@ import { dueWake, wakeDue } from "./wake.js";
 import { logAct, readAct, READ_HASH, sha256 } from "./activity.js";
 import { dueReview, runReview, getGrowth, weekly, growthText } from "./growth.js";
 import { getNb, nbText, nbWrite, nbRead, nbDelete } from "./notebook.js";
+import { newsText } from "./news.js";
 const ORIGIN = "https://ai-director-project.github.io";
 // Make.com main scenario ("Grok Director - VOIDLOCK and phone interface")
 const MAIN_HOOK = "https://hook.eu1.make.com/e06iqpjn3y05qtidxbhamyi26tnt4wdb";
@@ -130,7 +131,7 @@ export default {
       const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage && merged.plan === old.plan && merged.ledger === old.ledger;
       if (!same) { merged.updated = Date.now(); await env.STORE.put("chat", JSON.stringify(merged)); }
       else merged.updated = old.updated || 0;
-      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, wake: (await env.STORE.get("wake", "json")) || null, growthText: growthText(await env.STORE.get("growth", "json")), notebookText: nbText(await getNb(env)), chk: (await env.STORE.get("lastchk", "json")) || null });
+      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, wake: (await env.STORE.get("wake", "json")) || null, growthText: growthText(await env.STORE.get("growth", "json")), notebookText: nbText(await getNb(env)), newsText: newsText(), chk: (await env.STORE.get("lastchk", "json")) || null });
     }
     // Vesper's instructions, kept so the helper can wake her while the app is closed
     if (path === "/sys" && req.method === "PUT") {
