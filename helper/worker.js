@@ -6,6 +6,7 @@ import { logAct, readAct, READ_HASH, sha256 } from "./activity.js";
 import { dueReview, runReview, getGrowth, weekly, growthText } from "./growth.js";
 import { getNb, nbText, nbWrite, nbRead, nbDelete } from "./notebook.js";
 import { newsText } from "./news.js";
+import { proxyGlm } from "./ai.js";
 const ORIGIN = "https://ai-director-project.github.io";
 // Make.com main scenario ("Grok Director - VOIDLOCK and phone interface")
 const MAIN_HOOK = "https://hook.eu1.make.com/e06iqpjn3y05qtidxbhamyi26tnt4wdb";
@@ -204,6 +205,25 @@ export default {
       if (!body.key || !String(body.key).startsWith("xai-")) return reply({ error: "not an xAI key" }, 400);
       await env.STORE.put("xai_key", String(body.key));
       return reply({ ok: true });
+    }
+    // her brain (9 Dec): OpenRouter key for GLM, and which brain is chosen ("glm" or "grok")
+    if (path === "/orkey" && req.method === "PUT") {
+      const body = await req.json().catch(() => ({}));
+      if (!body.key || !String(body.key).startsWith("sk-or-")) return reply({ error: "not an OpenRouter key" }, 400);
+      await env.STORE.put("or_key", String(body.key));
+      return reply({ ok: true });
+    }
+    if (path === "/brain" && req.method === "PUT") {
+      const body = await req.json().catch(() => ({}));
+      await env.STORE.put("brain", body.brain === "grok" ? "grok" : "glm");
+      return reply({ ok: true });
+    }
+    if (path === "/brain" && req.method === "GET") {
+      return reply({ brain: (await env.STORE.get("brain")) || "glm", or: !!(await env.STORE.get("or_key")) });
+    }
+    if (path === "/ai" && req.method === "POST") {
+      const r = await proxyGlm(env, await req.text());
+      return new Response(r.body, { status: r.status, headers: { ...cors, "Content-Type": "application/json" } });
     }
     if (path === "/key" && req.method === "GET") {
       return reply({ stored: !!(await env.STORE.get("xai_key")) });

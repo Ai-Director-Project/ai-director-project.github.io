@@ -3,6 +3,7 @@
 // and she writes one lesson and one experiment for tomorrow. Experiments need 3 tries before they're judged.
 // Lessons confirmed 3 times become permanent. Measures are per chance, so a busy day doesn't count against her.
 import { logAct, readAct } from "./activity.js";
+import { aiChat } from "./ai.js";
 
 const TZ = "Australia/Hobart";
 const MODEL = "grok-4.7";
@@ -114,7 +115,7 @@ export async function runReview(env, g, now = Date.now()) {
   const key = await env.STORE.get("xai_key");
   const sys = await env.STORE.get("sys", "json");
   const pick = () => INGREDIENTS[Math.floor(Math.random() * INGREDIENTS.length)];
-  if (!key || !sys || !sys.text) { g.ingredient = pick(); await env.STORE.put("growth", JSON.stringify(g)); await logAct(env, { k: "error", t: "Nightly review: measured the day but couldn't ask her (no Grok key or instructions in the helper)" }); return g; }
+  if ((!key && !(await env.STORE.get("or_key"))) || !sys || !sys.text) { g.ingredient = pick(); await env.STORE.put("growth", JSON.stringify(g)); await logAct(env, { k: "error", t: "Nightly review: measured the day but couldn't ask her (no Grok key or instructions in the helper)" }); return g; }
 
   const todayChat = (chat.history || []).filter(x => !x.hide && x.at && dayOf(x.at) === day).slice(-80)
     .map(x => (x.who === "me" ? "TIM: " : "YOU: ") + x.text.slice(0, 300)).join("\n") || "(no chat today)";
@@ -134,10 +135,7 @@ export async function runReview(env, g, now = Date.now()) {
     "\n\nDecide:\n1. Did you try the current experiment today? How did he respond?\n2. Once it has 3 tries, judge it: keep (it becomes a lesson), drop, or (rarely) one more try.\n3. One new lesson from today, only if the day really taught you something (specific and usable, e.g. 'he replies faster to a countdown than to a deadline'). Which existing lessons did today confirm, and is any now clearly wrong?\n4. If there's no experiment running (or you just finished one), one new experiment for tomorrow: something specific you haven't tried, made by remixing a favourite (change one thing), combining two, or something fresh. It must fit his privacy (family home most of the time).\n5. The new-ideas share for tomorrow (20 to 50%): raise it if new things have been scoring well, lower it if they've been flopping." +
     "\n\nReply ONLY with JSON: {\"tried_today\":true|false,\"experiment_note\":\"one line on how it went, or empty\",\"verdict\":\"continue|keep|drop\",\"new_lesson\":\"... or empty\",\"confirmed\":[lesson numbers],\"wrong\":[lesson numbers],\"new_experiment\":\"... or empty\",\"new_pct\":30,\"summary\":\"two sentences on how today went and why\"}";
 
-  const r = await fetch("https://api.x.ai/v1/chat/completions", {
-    method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
-    body: JSON.stringify({ model: MODEL, max_tokens: 4000, messages: [{ role: "system", content: sys.text }, { role: "user", content: ask }] })
-  });
+  const r = await aiChat(env, key, { model: MODEL, max_tokens: 4000, messages: [{ role: "system", content: sys.text }, { role: "user", content: ask }] }, true);
   if (!r.ok) { g.ingredient = pick(); await env.STORE.put("growth", JSON.stringify(g)); await logAct(env, { k: "error", t: "Nightly review: Grok refused (code " + r.status + "): " + (await r.text().catch(() => "")).slice(0, 200) }); return g; }
   const d = await r.json().catch(() => null);
   const txt = String(d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content || "");

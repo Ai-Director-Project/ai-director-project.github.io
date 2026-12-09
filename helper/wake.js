@@ -8,6 +8,7 @@ import { logAct } from "./activity.js";
 import { growthText, getGrowth } from "./growth.js";
 import { getNb, nbText, nbWrite, nbRead, nbDelete, NB_TOOLS } from "./notebook.js";
 import { newsText } from "./news.js";
+import { aiChat } from "./ai.js";
 
 const TZ = "Australia/Hobart";
 const MODEL = "grok-4.20-0309-non-reasoning";
@@ -60,9 +61,10 @@ export async function dueWake(env) {
 
 async function runWake(env, w, log = []) {
   const key = await env.STORE.get("xai_key");
+  const hasOr = !!(await env.STORE.get("or_key"));
   const sys = await env.STORE.get("sys", "json");
   const chat = (await env.STORE.get("chat", "json")) || { history: [], cleared: 0 };
-  if (!key || !sys || !sys.text) { log.push({ k: "error", t: "Couldn\u2019t wake her: " + (!key ? "no Grok key stored in the helper" : "her instructions aren\u2019t stored in the helper yet (open the app once)") }); return; }
+  if ((!key && !hasOr) || !sys || !sys.text) { log.push({ k: "error", t: "Couldn\u2019t wake her: " + ((!key && !hasOr) ? "no AI key stored in the helper" : "her instructions aren\u2019t stored in the helper yet (open the app once)") }); return; }
   const now = Date.now();
   const hist = (chat.history || []).slice(-20);
   const mine = hist.filter(m => m.who === "me" && !m.hide && m.at);
@@ -84,12 +86,8 @@ async function runWake(env, w, log = []) {
 
   const tools = NB_TOOLS.concat(WAKE_TOOLS);
   const call = async (withTools) => {
-    const r = await fetch("https://api.x.ai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
-      body: JSON.stringify(withTools ? { model: MODEL, messages: msgs, max_tokens: 1500, tools } : { model: MODEL, messages: msgs, max_tokens: 600 })
-    });
-    if (!r.ok) { log.push({ k: "error", t: "Grok refused the wake-up (code " + r.status + "): " + (await r.text().catch(() => "")).slice(0, 200) }); return null; }
+    const r = await aiChat(env, key, withTools ? { model: MODEL, messages: msgs, max_tokens: 1500, tools } : { model: MODEL, messages: msgs, max_tokens: 600 }, false);
+    if (!r.ok) { log.push({ k: "error", t: "Her AI refused the wake-up (code " + r.status + "): " + (await r.text().catch(() => "")).slice(0, 200) }); return null; }
     const d = await r.json().catch(() => null);
     return d && d.choices && d.choices[0] && d.choices[0].message || null;
   };

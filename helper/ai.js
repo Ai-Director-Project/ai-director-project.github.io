@@ -1,0 +1,57 @@
+// Her "brain" (added 9 Dec 2026). GLM 5.4 (through OpenRouter) is the default when an OpenRouter key is stored;
+// Grok is the fallback, and the brain Tim picks in the app ("brain" = "grok") switches everything back to Grok.
+// Callers pass an xAI-style chat request; it is translated for GLM here.
+export const GLM = "z-ai/glm-5.4";
+const OR_URL = "https://openrouter.ai/api/v1/chat/completions";
+const XAI_URL = "https://api.x.ai/v1/chat/completions";
+
+export async function brainInfo(env) {
+  const or = await env.STORE.get("or_key");
+  const brain = (await env.STORE.get("brain")) || "glm";
+  return { or, brain, glm: !!or && brain !== "grok" };
+}
+
+// think = a careful/planning call; otherwise a quick chat call
+export function toGlm(body, think) {
+  const b = { ...body };
+  const eff = think ? (b.reasoning_effort || "high") : "low";
+  delete b.reasoning_effort;
+  b.model = GLM;
+  b.reasoning = { effort: eff };
+  b.max_tokens = Math.max(+b.max_tokens || 0, think ? 12000 : 4000);
+  return b;
+}
+
+const usable = d => {
+  const m = d && d.choices && d.choices[0] && d.choices[0].message;
+  return !!m && (!!String(m.content || "").trim() || (Array.isArray(m.tool_calls) && m.tool_calls.length > 0));
+};
+
+// Returns a fetch Response. Tries GLM (with one retry if it comes back empty), then Grok if GLM fails.
+export async function aiChat(env, xaiKey, body, think) {
+  const info = await brainInfo(env);
+  if (info.glm) {
+    const gb = JSON.stringify(toGlm(body, think));
+    for (let i = 0; i < 2; i++) {
+      try {
+        const r = await fetch(OR_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + info.or, "X-Title": "Planner" }, body: gb });
+        if (r.ok) {
+          const d = await r.json().catch(() => null);
+          if (usable(d)) {
+            const m = d.choices[0].message; delete m.reasoning; delete m.reasoning_details;
+            return new Response(JSON.stringify(d), { status: 200, headers: { "Content-Type": "application/json" } });
+          }
+        } else if (r.status !== 429 && r.status < 500) break;
+      } catch (e) { }
+    }
+    if (!xaiKey) return new Response(JSON.stringify({ error: "GLM failed and no Grok key" }), { status: 502 });
+  }
+  return fetch(XAI_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + xaiKey }, body: JSON.stringify(body) });
+}
+
+// Used by the app's /ai route: a request already in GLM form, sent with the stored OpenRouter key.
+export async function proxyGlm(env, text) {
+  const or = await env.STORE.get("or_key");
+  if (!or) return new Response(JSON.stringify({ error: "no OpenRouter key stored" }), { status: 400 });
+  return fetch(OR_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + or, "X-Title": "Planner" }, body: text });
+}

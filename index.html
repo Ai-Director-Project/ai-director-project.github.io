@@ -297,6 +297,13 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
     </section>
 
     <section>
+      <h3>Her brain</h3>
+      <label class="row">Brain <select id="brainSel" style="flex:1;min-width:0"><option value="glm">GLM 5.4 (recommended)</option><option value="grok">Grok</option></select></label>
+      <input id="orKey" class="btn" type="password" autocomplete="off" placeholder="Paste your OpenRouter key (sk-or-…)" style="width:100%;box-sizing:border-box;margin-top:8px">
+      <p class="empty" id="brainStat" style="margin-top:6px"></p>
+    </section>
+
+    <section>
       <h3>Grok key</h3>
       <input id="apiKey" class="btn" type="password" autocomplete="off" placeholder="Paste your xAI API key" style="width:100%;box-sizing:border-box">
       <div class="row" style="margin-top:8px"><button class="btn" id="keyShow">Show</button><button class="btn" id="keyCopy">Copy key</button></div>
@@ -590,6 +597,33 @@ let history=store.get('history',[]);
 let plan=store.get('plan',{text:'',at:0});let hwake=store.get('hwake',null);
 const MODEL='grok-4.20-0309-non-reasoning', THINK_MODEL='grok-4.7', KEEP=20;
 let apiKey=store.get('key','');
+/* her brain (9 Dec): GLM 5.4 through OpenRouter by default, Grok as the fallback and the one-tap alternative.
+   Every chat call goes through aiChat(); voice and internet research stay on xAI. */
+const GLM_MODEL='z-ai/glm-5.4';
+let orKey=store.get('orKey',''),brain=store.get('brain','glm'),helperOr=store.get('helperOr',false);
+function useGLM(){return brain!=='grok'&&(/^sk-or-/.test(orKey)||(helperOr&&typeof syncOn==='function'&&syncOn()))}
+function aiUsable(j){const m=j&&j.choices&&j.choices[0]&&j.choices[0].message;return !!m&&(!!String(m.content||'').trim()||(Array.isArray(m.tool_calls)&&m.tool_calls.length>0))}
+async function aiChat(url,opts){
+  if(!useGLM())return fetch(url,opts);
+  let b;try{b=JSON.parse(opts.body)}catch(e){return fetch(url,opts)}
+  const think=b.model===THINK_MODEL||!!b.reasoning_effort;
+  const nb=Object.assign({},b,{model:GLM_MODEL,reasoning:{effort:think?(b.reasoning_effort||'high'):'low'},max_tokens:Math.max(+b.max_tokens||0,think?12000:4000)});
+  delete nb.reasoning_effort;
+  const go=()=>/^sk-or-/.test(orKey)
+    ?fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:opts.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+orKey,'X-Title':'Planner'},body:JSON.stringify(nb)})
+    :fetch(HELPER+'/ai',{method:'POST',signal:opts.signal,headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify(nb)});
+  let why='';
+  for(let i=0;i<2;i++){
+    try{const r=await go();
+      if(r.ok){const j=await r.json().catch(()=>null);
+        if(aiUsable(j)){const m=j.choices[0].message;delete m.reasoning;delete m.reasoning_details;
+          return new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}})}
+        why='empty reply'}
+      else{why='error '+r.status;if(r.status!==429&&r.status<500)break}}
+    catch(e){if(e&&e.name==='AbortError')throw e;why='no connection'}}
+  try{act('error','GLM failed ('+why+')'+(apiKey?', Grok answered instead':''))}catch(e){}
+  if(apiKey)return fetch(url,opts);
+  return new Response(JSON.stringify({error:'GLM failed: '+why}),{status:503,headers:{'Content-Type':'application/json'}})}
 const chat=$('chat');
 let busy=false;
 function markLatest(){const ms=[...chat.querySelectorAll('.msg')];ms.forEach(m=>m.classList.remove('latest'));if(!ms.length)return;let i=ms.length-1;ms[i].classList.add('latest');if(ms[i].classList.contains('me'))return;while(i>0&&!ms[i-1].classList.contains('me')){i--;ms[i].classList.add('latest')}}
@@ -1035,7 +1069,7 @@ const NET_RULES="You are the memory keeper for Vesper, an AI companion who talks
 function memNumbered(){return mem.f.length?mem.f.map((x,i)=>i+' ['+x.s+'] '+x.t).join('\n'):'(empty)'}
 let netBusy=false;
 async function netCall(sys,user){
-  const r=await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
+  const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
     body:JSON.stringify({model:MODEL,temperature:0.2,max_tokens:2500,messages:[{role:'system',content:sys},{role:'user',content:user}]})});
   if(!r.ok)throw new Error('net '+r.status);
   const j=await r.json();const c=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
@@ -1078,7 +1112,7 @@ async function tidyAll(){if(!apiKey){toast('Add your Grok key in ☰ first');ret
   netBusy=true;toast('Tidying her memory… this can take a minute');const before=mem.f.length;store.set('memBackup',JSON.parse(JSON.stringify(mem)));const day=new Date().toLocaleDateString('en-CA');
   for(const sec of MEM_SECTIONS){const L=mem.f.filter(x=>x.s===sec);if(L.length<2)continue;
     const sys=sec===MUST?"You clean the 'Must always respect' section of an AI mistress's memory about Tim. KEEP only real-life limits and physical safety rules (who is around and when he can be private, safe-word and restraint/pain safety, things he can't do or doesn't have). REMOVE: anything describing the AI's own refusals, moods, personality or ways of arguing (e.g. 'Vesper will not...', 'she must stay independent', 'she refuses until...'), anything stopping her from giving tasks, rewards or punishments, anything about how the app works (timestamps, tools), and anything out of date. Merge duplicates into one clear line. Reply ONLY with JSON: {\"lines\":[\"...\"]}":"You tidy one section of an AI companion's long-term memory about Tim. Merge duplicates and near-duplicates into single richer lines, drop anything trivial, one-off or out of date, drop anything about how the app works, and keep every distinct lasting detail. Reply ONLY with JSON: {\"lines\":[\"...\"]}";
-    try{const r=await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:MODEL,temperature:0.2,max_tokens:8000,messages:[{role:'system',content:sys},{role:'user',content:sec+':\n'+L.map(x=>'- '+x.t).join('\n')}]})});
+    try{const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:MODEL,temperature:0.2,max_tokens:8000,messages:[{role:'system',content:sys},{role:'user',content:sec+':\n'+L.map(x=>'- '+x.t).join('\n')}]})});
       if(!r.ok)continue;const j=await r.json();const c=String(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||'');const o=JSON.parse(c.slice(c.indexOf('{'),c.lastIndexOf('}')+1));
       if(Array.isArray(o.lines)&&(o.lines.length||sec===MUST)){L.forEach(x=>forget(x.t));mem.f=mem.f.filter(x=>x.s!==sec).concat(o.lines.map(t=>String(t).trim()).filter(t=>t.length>2).map(t=>{t=t.slice(0,400);unforget(t);return {s:sec,t,d:day}}))}}catch(e){}}
   saveMem();netBusy=false;$('memUndo').hidden=false;toast('Tidied: '+before+' lines down to '+mem.f.length+'. Tap Undo tidy if you don’t like it.')}
@@ -1224,7 +1258,7 @@ async function thinkHard(q){
   const recent=history.filter(m=>!m.hide).slice(-16).map(m=>(m.who==='me'?'TIM':'VESPER')+(m.at?' ['+stamp(m.at)+']':'')+': '+m.text).join('\n');
   const sys="You are the private planning mind of Vesper, Tim's demanding, flirty mistress in his adult chat app. Think carefully and concretely. Answer Vesper's question with a plan she can use straight away: specific tasks with exact times, deadlines, how each is checked (photo, timed reply, his word) and what tools to use (set_task, photo_check, wake_later, toy, timers). Respect everything in his memory under MUST ALWAYS RESPECT, his privacy right now, and the rules below. Be bold, vivid and varied, never lazy, vague or generic, never just mental tasks with no check. Start from his task bank, his favourites and what he is into; remix and escalate them, and invent fresh twists he has never had. When asked for tasks, give 3 options of different flavour (one teasing, one bold, one wildcard), each fully specified with numbered steps (4 to 10): what he does, for how long, and what Vesper asks him after that step. Reply in short plain notes, not in character."+memPrompt()+playPrompt()+CORE+TASK_LIBRARY+trainText()+bankText()+planText()+ledgerText()+growthTxt+notebookTxt+nowText();
   const body=m=>JSON.stringify({model:m,max_tokens:6000,reasoning_effort:'high',messages:[{role:'system',content:sys},{role:'user',content:'Recent chat:\n'+recent+'\n\nVesper asks: '+q}]});
-  try{let r=await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:body(THINK_MODEL)});
+  try{let r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:body(THINK_MODEL)});
     if(!r.ok)return 'Thinking failed ('+r.status+'). Decide yourself, carefully.';
     const d=await r.json();return String(d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content||'No answer.').slice(0,3000)}
   catch(e){return 'Thinking failed (no connection). Decide yourself, carefully.'}}
@@ -1381,7 +1415,7 @@ async function askGrok(extra,fast){
   let useTools=true;
   /* key moment in a booked session: the reasoning model writes this reply */
   if(km&&km.key){fast=false;const ty=chat.querySelector('.msg.typing');if(ty)ty.textContent='thinking it through\u2026'}
-  const call=async model=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),90000);try{return await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model,messages:msgs,max_tokens:model===THINK_MODEL?8000:600,...(model===THINK_MODEL?{reasoning_effort:km&&km.key?'medium':'low'}:{}),...(useTools?{tools:TOOLS,tool_choice:'auto'}:{})})})}catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
+  const call=async model=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),90000);try{return await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model,messages:msgs,max_tokens:model===THINK_MODEL?8000:600,...(model===THINK_MODEL?{reasoning_effort:km&&km.key?'medium':'low'}:{}),...(useTools?{tools:TOOLS,tool_choice:'auto'}:{})})})}catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
   const once=async()=>{if(fast===undefined)fast=true;
     let r=await call(fast?MODEL:THINK_MODEL);if(!r.ok&&r.status!==401)r=await call(fast?THINK_MODEL:MODEL);
     if(r.status===400&&useTools){useTools=false;r=await call(fast?MODEL:THINK_MODEL)}
@@ -1621,7 +1655,7 @@ function bkBlocksEnd(km,reply){const b=bkActive();return !!(b&&b.status==='runni
 /* closure lessons: if the closing reply saved none, the app pulls 1-2 from the session itself */
 async function bkLessons(b){if(!apiKey)return;try{
   const conv=history.filter(m=>!m.hide&&m.at>=b.start-60000).slice(-40).map(m=>(m.who==='me'?'Tim: ':'Vesper: ')+clean(m.text)).join('\n');
-  const r=await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:THINK_MODEL,max_tokens:1500,reasoning_effort:'low',messages:[{role:'system',content:'From this finished session between Vesper and Tim, write 1 or 2 short, specific lessons for next time (what worked, what to drop, what he asked for). One per line, no numbering, each under 25 words.'},{role:'user',content:conv}]})});
+  const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:THINK_MODEL,max_tokens:1500,reasoning_effort:'low',messages:[{role:'system',content:'From this finished session between Vesper and Tim, write 1 or 2 short, specific lessons for next time (what worked, what to drop, what he asked for). One per line, no numbering, each under 25 words.'},{role:'user',content:conv}]})});
   if(!r.ok)return;const d=await r.json();const L=String(d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content||'').split('\n').map(x=>x.replace(/^[-*\d.)\s]+/,'').trim()).filter(x=>x.length>8).slice(0,2);
   if(L.length)saveNotes(L.map(x=>'[NOTE: session lesson: '+x.replace(/[\[\]]/g,'')+']').join(' '))}catch(e){}}
 /* two-pass planning on the reasoning model, once per booking */
@@ -1630,7 +1664,7 @@ function tidyPlan(j){if(!j||!Array.isArray(j.phases))return null;const S=x=>Stri
   const phases=j.phases.slice(0,7).map(p=>({name:S(p.name).slice(0,60)||'Phase',minutes:Math.max(1,Math.min(180,Math.round(+p.minutes||5))),goal:S(p.goal).slice(0,240),steps:(Array.isArray(p.steps)?p.steps:[]).map(S).filter(Boolean).slice(0,6).map(x=>x.slice(0,260)),fallback:S(p.fallback).slice(0,260)})).filter(p=>p.steps.length||p.goal);
   if(phases.length<2)return null;return {title:S(j.title).slice(0,80)||'Session',goal:S(j.goal).slice(0,300),finish:(Array.isArray(j.finish)?j.finish:[]).map(S).filter(Boolean).slice(0,6),phases}}
 async function thinkJSON(sys,user){const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),240000);
-  try{const r=await fetch('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:THINK_MODEL,max_tokens:8000,reasoning_effort:'high',messages:[{role:'system',content:sys},{role:'user',content:user}]})});
+  try{const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:THINK_MODEL,max_tokens:8000,reasoning_effort:'high',messages:[{role:'system',content:sys},{role:'user',content:user}]})});
     if(!r.ok)return null;const d=await r.json();return d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content||null}catch(e){return null}finally{clearTimeout(tm)}}
 async function bkPlan(){const b=bkActive();if(!b||b.plan||b.planning||!apiKey)return;b.planning=true;b.planTries=(b.planTries||0)+1;saveLedger();bkBadge();
   const id=b.id,len=Math.round((b.end-b.start)/60000);
@@ -1925,7 +1959,19 @@ $('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.pre
 $('input').addEventListener('input',autosize);
 $('keyShow').onclick=()=>{const i=$('apiKey');const sh=i.type==='password';i.type=sh?'text':'password';$('keyShow').textContent=sh?'Hide':'Show'};
 $('keyCopy').onclick=async()=>{if(!apiKey){toast('No key saved yet');return}try{await navigator.clipboard.writeText(apiKey);toast('Key copied')}catch(e){const i=$('apiKey');i.type='text';$('keyShow').textContent='Hide';i.focus();i.select();toast('Tap and hold the key, then Copy')}};
-$('apiKey').value=apiKey;$('apiKey').oninput=e=>{apiKey=e.target.value.trim();try{micShow()}catch(e){}store.set('key',apiKey);keySoon();$('status').textContent=apiKey?(settings.name||'Vesper')+' · online':'Add your key in ☰'};
+$('apiKey').value=apiKey;/* her brain settings (9 Dec) */
+function brainShow(){const el=$('brainStat');if(!el)return;$('brainSel').value=brain;$('orKey').value=orKey;
+  el.textContent=brain==='grok'?'Grok is her brain on every device. Switch back to GLM any time.':(/^sk-or-/.test(orKey)?'GLM is her brain. Key saved on this device and shared with your other devices. If GLM ever fails, Grok answers instead.':(helperOr&&syncOn()?'GLM is her brain, using the key from your other device. Nothing to paste here.':'Paste your OpenRouter key once and GLM becomes her brain. Until then she uses Grok.'))}
+let orT=null;function orSoon(){if(!syncOn())return;clearTimeout(orT);orT=setTimeout(async()=>{try{
+  if(/^sk-or-/.test(orKey)){const r=await fetch(HELPER+'/orkey',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({key:orKey})});if(r.ok){helperOr=true;store.set('helperOr',true)}}
+  await fetch(HELPER+'/brain',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({brain})});brainShow()}catch(e){}},2000)}
+async function brainPull(){if(!syncOn())return;try{const r=await fetch(HELPER+'/brain',{headers:{'X-Code':syncCode}});if(!r.ok)return;const j=await r.json();
+  helperOr=!!j.or;store.set('helperOr',helperOr);if(j.brain==='glm'||j.brain==='grok'){brain=j.brain;store.set('brain',brain)}
+  if(/^sk-or-/.test(orKey)&&!j.or)orSoon();brainShow()}catch(e){}}
+$('orKey').oninput=e=>{orKey=e.target.value.trim();store.set('orKey',orKey);brainShow();orSoon()};
+$('brainSel').onchange=e=>{brain=e.target.value==='grok'?'grok':'glm';store.set('brain',brain);brainShow();orSoon();toast(brain==='grok'?'Grok is her brain now':'GLM is her brain now')};
+brainShow();setTimeout(brainPull,2500);
+$('apiKey').oninput=e=>{apiKey=e.target.value.trim();try{micShow()}catch(e){}store.set('key',apiKey);keySoon();$('status').textContent=apiKey?(settings.name||'Vesper')+' · online':'Add your key in ☰'};
 $('persona').value=persona;
 $('persona').oninput=e=>{persona=e.target.value;store.set('persona',persona);clearTimeout(whoT);whoT=setTimeout(pushWho,2500)};
 let whoAt=store.get('whoAt',0),whoGoal=store.get('whoGoal',GOAL_DEFAULT),whoT=null;
