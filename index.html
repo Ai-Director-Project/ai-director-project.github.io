@@ -604,12 +604,14 @@ const GLM_MODEL='z-ai/glm-5.4';
 const GLM_HOSTS={only:['primeintellect','baseten'],allow_fallbacks:false};
 let orKey=store.get('orKey',''),brain=store.get('brain','grok'),helperOr=store.get('helperOr',false);
 function useGLM(){return brain!=='grok'&&(/^sk-or-/.test(orKey)||(helperOr&&typeof syncOn==='function'&&syncOn()))}
-function aiUsable(j){const m=j&&j.choices&&j.choices[0]&&j.choices[0].message;return !!m&&(!!String(m.content||'').trim()||(Array.isArray(m.tool_calls)&&m.tool_calls.length>0))}
+/* a reply is unusable if empty or garbled (looping sentences, stray Chinese/Cyrillic, runaway length) */
+function aiGarbled(t){t=String(t||'');if(/[\u3000-\u9fff\u0400-\u04ff]/.test(t))return true;if(t.length>3500)return true;const c={};let rep=0;t.split(/[.!?\n]+/).map(x=>x.trim().toLowerCase()).filter(x=>x.length>6).forEach(x=>{c[x]=(c[x]||0)+1;if(c[x]>1)rep++});return rep>=3}
+function aiUsable(j){const m=j&&j.choices&&j.choices[0]&&j.choices[0].message;if(!m)return false;const tc=Array.isArray(m.tool_calls)&&m.tool_calls.length>0;const t=String(m.content||'');if(!t.trim())return tc;return !aiGarbled(t)}
 async function aiChat(url,opts){
   if(!useGLM())return fetch(url,opts);
   let b;try{b=JSON.parse(opts.body)}catch(e){return fetch(url,opts)}
   const think=b.model===THINK_MODEL||!!b.reasoning_effort;
-  const nb=Object.assign({},b,{model:GLM_MODEL,reasoning:{effort:think?(b.reasoning_effort||'high'):'low'},max_tokens:Math.max(+b.max_tokens||0,think?12000:4000),provider:GLM_HOSTS});
+  const nb=Object.assign({},b,{model:GLM_MODEL,reasoning:{effort:think?(b.reasoning_effort||'high'):'medium'},max_tokens:think?Math.max(+b.max_tokens||0,12000):2500,provider:GLM_HOSTS});
   delete nb.reasoning_effort;
   const go=()=>/^sk-or-/.test(orKey)
     ?fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:opts.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+orKey,'X-Title':'Planner'},body:JSON.stringify(nb)})
@@ -620,7 +622,7 @@ async function aiChat(url,opts){
       if(r.ok){const j=await r.json().catch(()=>null);
         if(aiUsable(j)){const m=j.choices[0].message;delete m.reasoning;delete m.reasoning_details;
           return new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}})}
-        why='empty reply'}
+        why='empty or garbled reply'}
       else{why='error '+r.status;if(r.status!==429&&r.status<500)break}}
     catch(e){if(e&&e.name==='AbortError')throw e;why='no connection'}}
   try{act('error','GLM failed ('+why+')'+(apiKey?', Grok answered instead':''))}catch(e){}
