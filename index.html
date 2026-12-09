@@ -613,18 +613,24 @@ async function aiChat(url,opts){
   const think=b.model===THINK_MODEL||!!b.reasoning_effort;
   const nb=Object.assign({},b,{model:GLM_MODEL,reasoning:{effort:'high'},max_tokens:think?Math.max(+b.max_tokens||0,12000):8000,provider:GLM_HOSTS});
   delete nb.reasoning_effort;
-  const go=()=>/^sk-or-/.test(orKey)
-    ?fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:opts.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+orKey,'X-Title':'Planner'},body:JSON.stringify(nb)})
-    :fetch(HELPER+'/ai',{method:'POST',signal:opts.signal,headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify(nb)});
+  /* each GLM try gets its own time limit, so there is always time left for Grok to answer if GLM is slow */
+  const t0=Date.now();
+  const go=ms=>{const ic=new AbortController();const tm=setTimeout(()=>ic.abort(),ms);
+    if(opts.signal){if(opts.signal.aborted)ic.abort();else opts.signal.addEventListener('abort',()=>ic.abort(),{once:true})}
+    const p=/^sk-or-/.test(orKey)
+      ?fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:ic.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+orKey,'X-Title':'Planner'},body:JSON.stringify(nb)})
+      :fetch(HELPER+'/ai',{method:'POST',signal:ic.signal,headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify(nb)});
+    return p.finally(()=>clearTimeout(tm))};
   let why='';
   for(let i=0;i<2;i++){
-    try{const r=await go();
+    const left=(think?100000:80000)-(Date.now()-t0);if(left<15000)break;
+    try{const r=await go(Math.min(left-10000,think?85000:55000));
       if(r.ok){const j=await r.json().catch(()=>null);
         if(aiUsable(j)){const m=j.choices[0].message;delete m.reasoning;delete m.reasoning_details;
           return new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}})}
         why='empty or garbled reply'}
       else{why='error '+r.status;if(r.status!==429&&r.status<500)break}}
-    catch(e){if(e&&e.name==='AbortError')throw e;why='no connection'}}
+    catch(e){if(opts.signal&&opts.signal.aborted)throw e;why=(e&&e.name==='AbortError')?'too slow':'no connection';if(why==='too slow')break}}
   try{act('error','GLM failed ('+why+')'+(apiKey?', Grok answered instead':''))}catch(e){}
   if(apiKey)return fetch(url,opts);
   return new Response(JSON.stringify({error:'GLM failed: '+why}),{status:503,headers:{'Content-Type':'application/json'}})}
@@ -1419,7 +1425,7 @@ async function askGrok(extra,fast){
   let useTools=true;
   /* key moment in a booked session: the reasoning model writes this reply */
   if(km&&km.key){fast=false;const ty=chat.querySelector('.msg.typing');if(ty)ty.textContent='thinking it through\u2026'}
-  const call=async model=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),90000);try{return await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model,messages:msgs,max_tokens:model===THINK_MODEL?8000:600,...(model===THINK_MODEL?{reasoning_effort:km&&km.key?'medium':'low'}:{}),...(useTools?{tools:TOOLS,tool_choice:'auto'}:{})})})}catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
+  const call=async model=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),110000);try{return await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model,messages:msgs,max_tokens:model===THINK_MODEL?8000:600,...(model===THINK_MODEL?{reasoning_effort:km&&km.key?'medium':'low'}:{}),...(useTools?{tools:TOOLS,tool_choice:'auto'}:{})})})}catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
   const once=async()=>{if(fast===undefined)fast=true;
     let r=await call(fast?MODEL:THINK_MODEL);if(!r.ok&&r.status!==401)r=await call(fast?THINK_MODEL:MODEL);
     if(r.status===400&&useTools){useTools=false;r=await call(fast?MODEL:THINK_MODEL)}
