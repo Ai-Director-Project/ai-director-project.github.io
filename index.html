@@ -298,7 +298,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
 
     <section>
       <h3>Her brain</h3>
-      <label class="row">Brain <select id="brainSel" style="flex:1;min-width:0"><option value="grok">Grok</option><option value="glm">GLM 5.4 (on hold: terms check)</option></select></label>
+      <label class="row">Brain <select id="brainSel" style="flex:1;min-width:0"><option value="grok">Grok</option><option value="glm">GLM 5.4 (Prime Intellect / Baseten)</option></select></label>
       <input id="orKey" class="btn" type="password" autocomplete="off" placeholder="Paste your OpenRouter key (sk-or-…)" style="width:100%;box-sizing:border-box;margin-top:8px">
       <p class="empty" id="brainStat" style="margin-top:6px"></p>
     </section>
@@ -600,6 +600,8 @@ let apiKey=store.get('key','');
 /* her brain (9 Dec): GLM 5.4 through OpenRouter by default, Grok as the fallback and the one-tap alternative.
    Every chat call goes through aiChat(); voice and internet research stay on xAI. */
 const GLM_MODEL='z-ai/glm-5.4';
+/* only hosts whose terms don't bar adult content (checked 9 Dec): never Z.ai's own servers */
+const GLM_HOSTS={only:['primeintellect','baseten'],allow_fallbacks:false};
 let orKey=store.get('orKey',''),brain=store.get('brain','grok'),helperOr=store.get('helperOr',false);
 function useGLM(){return brain!=='grok'&&(/^sk-or-/.test(orKey)||(helperOr&&typeof syncOn==='function'&&syncOn()))}
 function aiUsable(j){const m=j&&j.choices&&j.choices[0]&&j.choices[0].message;return !!m&&(!!String(m.content||'').trim()||(Array.isArray(m.tool_calls)&&m.tool_calls.length>0))}
@@ -607,7 +609,7 @@ async function aiChat(url,opts){
   if(!useGLM())return fetch(url,opts);
   let b;try{b=JSON.parse(opts.body)}catch(e){return fetch(url,opts)}
   const think=b.model===THINK_MODEL||!!b.reasoning_effort;
-  const nb=Object.assign({},b,{model:GLM_MODEL,reasoning:{effort:think?(b.reasoning_effort||'high'):'low'},max_tokens:Math.max(+b.max_tokens||0,think?12000:4000)});
+  const nb=Object.assign({},b,{model:GLM_MODEL,reasoning:{effort:think?(b.reasoning_effort||'high'):'low'},max_tokens:Math.max(+b.max_tokens||0,think?12000:4000),provider:GLM_HOSTS});
   delete nb.reasoning_effort;
   const go=()=>/^sk-or-/.test(orKey)
     ?fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:opts.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+orKey,'X-Title':'Planner'},body:JSON.stringify(nb)})

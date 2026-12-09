@@ -2,6 +2,8 @@
 // Grok is the fallback, and the brain Tim picks in the app ("brain" = "grok") switches everything back to Grok.
 // Callers pass an xAI-style chat request; it is translated for GLM here.
 export const GLM = "z-ai/glm-5.4";
+// only hosts whose terms don't bar adult content (checked 9 Dec 2026): never Z.ai's own servers
+export const GLM_HOSTS = { only: ["primeintellect", "baseten"], allow_fallbacks: false };
 const OR_URL = "https://openrouter.ai/api/v1/chat/completions";
 const XAI_URL = "https://api.x.ai/v1/chat/completions";
 
@@ -19,6 +21,7 @@ export function toGlm(body, think) {
   b.model = GLM;
   b.reasoning = { effort: eff };
   b.max_tokens = Math.max(+b.max_tokens || 0, think ? 12000 : 4000);
+  b.provider = GLM_HOSTS;
   return b;
 }
 
@@ -52,6 +55,7 @@ export async function aiChat(env, xaiKey, body, think) {
 // Used by the app's /ai route: a request already in GLM form, sent with the stored OpenRouter key.
 export async function proxyGlm(env, text) {
   const or = await env.STORE.get("or_key");
+  try { const o = JSON.parse(text); o.provider = GLM_HOSTS; text = JSON.stringify(o); } catch (e) { }
   if (!or) return new Response(JSON.stringify({ error: "no OpenRouter key stored" }), { status: 400 });
   return fetch(OR_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + or, "X-Title": "Planner" }, body: text });
 }
