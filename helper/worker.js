@@ -219,7 +219,7 @@ export default {
       return reply({ ok: true });
     }
     if (path === "/brain" && req.method === "GET") {
-      return reply({ brain: (await env.STORE.get("brain")) || "glm", or: !!(await env.STORE.get("or_key")) });
+      return reply({ brain: (await env.STORE.get("brain")) || "grok", or: !!(await env.STORE.get("or_key")) });
     }
     if (path === "/ai" && req.method === "POST") {
       const r = await proxyGlm(env, await req.text());

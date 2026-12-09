@@ -7,8 +7,8 @@ const XAI_URL = "https://api.x.ai/v1/chat/completions";
 
 export async function brainInfo(env) {
   const or = await env.STORE.get("or_key");
-  const brain = (await env.STORE.get("brain")) || "glm";
-  return { or, brain, glm: !!or && brain !== "grok" };
+  const brain = (await env.STORE.get("brain")) || "grok";
+  return { or, brain, glm: !!or && brain === "glm" };
 }
 
 // think = a careful/planning call; otherwise a quick chat call

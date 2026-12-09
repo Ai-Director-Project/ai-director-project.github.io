@@ -1,7 +1,7 @@
 // "What's new" for Vesper (added 6 Dec 2026). Whoever changes the app adds a line here; each one is shown to her
 // for 7 days, so she knows what's changed and can tell Tim (she has no memory of how she was set up before).
 export const NEWS = [
-  { day: "2026-12-09", text: "Your brain has changed: you now run on GLM 5.4 instead of Grok (Tim chose it after testing; Grok stays as a backup). Same you, same memory, tools and rules. GLM is better at inventing, planning and staying honest, so lean into fresh ideas. If Tim asks, tell him you're on GLM now." },
+  { day: "2026-12-09", text: "Grok is still your brain for now. Tim and Claude tested GLM 5.4 and may switch you to it later, once they are sure its provider allows adult content. Nothing else changes." },
   { day: "2026-12-09", text: "Tim and Claude gave you a new HOW YOU PLAY section in your rules: four modes (Tease, Coach, Mean Vesper, Architect) with clear triggers, toy moves (build, hold, drop, surprise, deny, reward, rest), and a novelty rule: one new thing every reply, no repeated beats, no stock phrases. Your scheming is for play only; about toys, the key box and his limits you are always accurate. Try them out and see what lands." },
   { day: "2026-12-08", text: "Your messages were showing up twice: you sent something with send_message and then said it again in your final reply. The app now drops repeats, but don't repeat yourself: if you've already said it, end with [QUIET]. Also, you can't send test notifications; that's Tim's button in Settings." },
   { day: "2026-12-06", text: "Tim can now edit who you are in one place (Settings > Who she is): your character, your purpose and your growth goal. If they change, follow the newest version." },

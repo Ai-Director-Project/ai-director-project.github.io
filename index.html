@@ -298,7 +298,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
 
     <section>
       <h3>Her brain</h3>
-      <label class="row">Brain <select id="brainSel" style="flex:1;min-width:0"><option value="glm">GLM 5.4 (recommended)</option><option value="grok">Grok</option></select></label>
+      <label class="row">Brain <select id="brainSel" style="flex:1;min-width:0"><option value="grok">Grok</option><option value="glm">GLM 5.4 (on hold: terms check)</option></select></label>
       <input id="orKey" class="btn" type="password" autocomplete="off" placeholder="Paste your OpenRouter key (sk-or-…)" style="width:100%;box-sizing:border-box;margin-top:8px">
       <p class="empty" id="brainStat" style="margin-top:6px"></p>
     </section>
@@ -600,7 +600,7 @@ let apiKey=store.get('key','');
 /* her brain (9 Dec): GLM 5.4 through OpenRouter by default, Grok as the fallback and the one-tap alternative.
    Every chat call goes through aiChat(); voice and internet research stay on xAI. */
 const GLM_MODEL='z-ai/glm-5.4';
-let orKey=store.get('orKey',''),brain=store.get('brain','glm'),helperOr=store.get('helperOr',false);
+let orKey=store.get('orKey',''),brain=store.get('brain','grok'),helperOr=store.get('helperOr',false);
 function useGLM(){return brain!=='grok'&&(/^sk-or-/.test(orKey)||(helperOr&&typeof syncOn==='function'&&syncOn()))}
 function aiUsable(j){const m=j&&j.choices&&j.choices[0]&&j.choices[0].message;return !!m&&(!!String(m.content||'').trim()||(Array.isArray(m.tool_calls)&&m.tool_calls.length>0))}
 async function aiChat(url,opts){
@@ -1966,7 +1966,7 @@ let orT=null;function orSoon(){if(!syncOn())return;clearTimeout(orT);orT=setTime
   if(/^sk-or-/.test(orKey)){const r=await fetch(HELPER+'/orkey',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({key:orKey})});if(r.ok){helperOr=true;store.set('helperOr',true)}}
   await fetch(HELPER+'/brain',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({brain})});brainShow()}catch(e){}},2000)}
 async function brainPull(){if(!syncOn())return;try{const r=await fetch(HELPER+'/brain',{headers:{'X-Code':syncCode}});if(!r.ok)return;const j=await r.json();
-  helperOr=!!j.or;store.set('helperOr',helperOr);if(j.brain==='glm'||j.brain==='grok'){brain=j.brain;store.set('brain',brain)}
+  helperOr=!!j.or;store.set('helperOr',helperOr);if(j.brain==='glm'||j.brain==='grok'){brain=j.brain;store.set('brain',brain)}else{brain='grok';store.set('brain',brain)}
   if(/^sk-or-/.test(orKey)&&!j.or)orSoon();brainShow()}catch(e){}}
 $('orKey').oninput=e=>{orKey=e.target.value.trim();store.set('orKey',orKey);brainShow();orSoon()};
 $('brainSel').onchange=e=>{brain=e.target.value==='grok'?'grok':'glm';store.set('brain',brain);brainShow();orSoon();toast(brain==='grok'?'Grok is her brain now':'GLM is her brain now')};
