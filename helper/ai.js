@@ -16,11 +16,11 @@ export async function brainInfo(env) {
 // think = a careful/planning call; otherwise a quick chat call
 export function toGlm(body, think) {
   const b = { ...body };
-  const eff = think ? (b.reasoning_effort || "high") : "medium";
+  const eff = "high"; // Tim prefers quality over speed (9 Dec)
   delete b.reasoning_effort;
   b.model = GLM;
   b.reasoning = { effort: eff };
-  b.max_tokens = think ? Math.max(+b.max_tokens || 0, 12000) : 2500;
+  b.max_tokens = think ? Math.max(+b.max_tokens || 0, 12000) : 8000;
   b.provider = GLM_HOSTS;
   return b;
 }

@@ -611,7 +611,7 @@ async function aiChat(url,opts){
   if(!useGLM())return fetch(url,opts);
   let b;try{b=JSON.parse(opts.body)}catch(e){return fetch(url,opts)}
   const think=b.model===THINK_MODEL||!!b.reasoning_effort;
-  const nb=Object.assign({},b,{model:GLM_MODEL,reasoning:{effort:think?(b.reasoning_effort||'high'):'medium'},max_tokens:think?Math.max(+b.max_tokens||0,12000):2500,provider:GLM_HOSTS});
+  const nb=Object.assign({},b,{model:GLM_MODEL,reasoning:{effort:'high'},max_tokens:think?Math.max(+b.max_tokens||0,12000):8000,provider:GLM_HOSTS});
   delete nb.reasoning_effort;
   const go=()=>/^sk-or-/.test(orKey)
     ?fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:opts.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+orKey,'X-Title':'Planner'},body:JSON.stringify(nb)})
