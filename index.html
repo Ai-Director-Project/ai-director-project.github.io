@@ -78,6 +78,7 @@ header{gap:8px!important}header .iconbtn{width:36px;height:36px;font-size:16px;f
 .togrow .vbtn{font-size:14px;padding:3px;margin:-3px 0}
 #thinkBtn.on{opacity:1;filter:none}
 #breathBtn{opacity:.35;filter:grayscale(1)}#breathBtn.on{opacity:1;filter:none}
+#breathBar{position:relative;height:10px;background:rgba(127,127,127,.18);cursor:pointer;flex:none}#breathFill{height:100%;width:0;background:hsl(200,80%,55%);transition:width .2s linear,background-color .4s}#breathBar.flash #breathFill{background:#fff!important;box-shadow:0 0 12px #fff}#breathMark{position:absolute;top:0;bottom:0;width:2px;background:rgba(127,127,127,.7);left:50%}
 .vbtn.speaking{animation:vpulse 1.1s ease-in-out infinite}
 .send.listening{background:var(--danger);animation:vpulse 1.1s ease-in-out infinite}
 @keyframes vpulse{50%{opacity:.45}}
@@ -185,6 +186,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
     <button class="iconbtn" id="nextBtn" aria-label="Next background">↻</button>
     <button class="iconbtn" id="openSettings" aria-label="Settings">☰</button>
   </header>
+  <div id="breathBar" hidden aria-label="Breathing bar"><div id="breathFill"></div><span id="breathMark"></span></div>
 
   <main class="chat" id="chat" aria-live="polite">
     
@@ -1914,7 +1916,7 @@ function bmLine(x){return x.word+' (about '+x.avg.toFixed(1)+'\u00d7 his calm le
 function bmText(){if(!bm.on)return '';
   if(bm.calUntil>Date.now())return '\n\nBREATHING MONITOR: on, still learning his calm level (he was asked to breathe normally for 20 seconds).';
   const x=bmSummary(30000);
-  return '\n\nBREATHING MONITOR (on): the app\u2019s mic is measuring how loud Tim is and how fast he breathes (numbers only: no words, nothing recorded; it can\u2019t understand speech). Right now, last 30 seconds: '+(x?bmLine(x):'no reading (mic paused)')+'. You get a reading like this about every minute without him typing, so he can stay lost in it: read his body from it, ride it (push when he\u2019s steady, hold or ease off when he\u2019s peaking or crying out), and tease him about what you can hear. A very loud reading can also be the TV or someone else in the room; if a reading doesn\u2019t fit, ask. It never replaces his word: if he says stop or VOIDLOCK, that wins.'}
+  return '\n\nBREATHING MONITOR (on): the app\u2019s mic is measuring how loud Tim is and how fast he breathes (numbers only: no words, nothing recorded; it can\u2019t understand speech). Right now, last 30 seconds: '+(x?bmLine(x):'no reading (mic paused)')+'. You get a reading like this about every minute without him typing, so he can stay lost in it: read his body from it, ride it (push when he\u2019s steady, hold or ease off when he\u2019s peaking or crying out), and tease him about what you can hear. He can also see a live breathing bar across the top of his screen that grows with every breath (blue when calm, red when he\u2019s loud; the middle mark is heavy breathing, about 10\u00d7 his calm level) and flashes on a gasp, so you can make games of it (e.g. keep it under the middle mark while you turn things up). A very loud reading can also be the TV or someone else in the room; if a reading doesn\u2019t fit, ask. It never replaces his word: if he says stop or VOIDLOCK, that wins.'}
 function bmBadge(){const el=$('breathBadge');if(!el)return;if(!bm.on){el.hidden=true;return}el.hidden=false;
   if(bm.paused){el.textContent='\ud83e\udec1 paused while you talk';return}
   if(bm.wantResume){el.textContent='\ud83e\udec1 mic stopped \u2014 tap \ud83e\udec1 twice to restart';return}
@@ -1923,7 +1925,13 @@ function bmBadge(){const el=$('breathBadge');if(!el)return;if(!bm.on){el.hidden=
   const x=bmSummary(10000);const bars=x?Math.min(6,Math.max(1,Math.round(Math.log2(1+x.avg)*1.1))):0;const br=x?bmSummary(30000).br:0;
   if(bm.debug&&x){el.textContent='\u00d7'+x.avg.toFixed(1)+' '+br+'/min \u00b7 mic '+(bm.lastRms*1000).toFixed(2)+' \u00b7 calm '+(bm.base*1000).toFixed(2);return}
   el.textContent='\ud83e\udec1 '+'\u25ae'.repeat(bars)+'\u25af'.repeat(6-bars)+' '+(x?x.word+(br?' \u00b7 '+br+'/min':''):'')}
-function bmShowBtn(){const b=$('breathBtn');b.classList.toggle('on',bm.on);b.setAttribute('aria-pressed',bm.on?'true':'false')}
+/* live breathing bar: grows with each breath, cool to hot, flashes on a gasp. Half way = heavy breathing. */
+function bmBar(r,gasp){const bar=$('breathBar');if(!bar)return;
+  const f=Math.max(0,Math.min(1,Math.log(Math.max(1,r))/Math.log(100)));const fill=$('breathFill');
+  fill.style.width=(f*100).toFixed(1)+'%';fill.style.backgroundColor='hsl('+Math.round(200-f*200)+',85%,'+(55-f*5)+'%)';
+  if(gasp){bar.classList.add('flash');clearTimeout(bm.flashT);bm.flashT=setTimeout(()=>bar.classList.remove('flash'),350)}}
+function bmBarShow(){const bar=$('breathBar');if(bar){bar.hidden=!bm.on;if(!bm.on)bmBar(1,false)}}
+function bmShowBtn(){bmBarShow();const b=$('breathBtn');b.classList.toggle('on',bm.on);b.setAttribute('aria-pressed',bm.on?'true':'false')}
 async function bmOpenMic(){
   bm.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   bm.src=bm.ctx.createMediaStreamSource(bm.stream);bm.src.connect(bm.an);
@@ -1961,6 +1969,7 @@ async function bmStart(){
     const med2=bmPct(bm.samples.filter(x=>x.t>now-2000).map(x=>x.r),0.5)||1;
     if(r>40&&r>med2*4&&!bm.spikes.some(t=>now-t<1500))bm.spikes.push(now);
     bm.samples.push({t:now,r:bm.env});const cut=now-130000;
+    bmBar(bm.env,r>40&&r>med2*4);
     while(bm.samples.length&&bm.samples[0].t<cut)bm.samples.shift();bm.peaks=bm.peaks.filter(t=>t>cut);bm.spikes=bm.spikes.filter(t=>t>cut)},50);
   bm.badge=setInterval(bmBadge,1000);bmBadge();
   bm.rep=setInterval(bmReport,5000);
@@ -1983,6 +1992,7 @@ async function bmReport(){if(!bm.on||bm.paused||bm.calUntil>Date.now()||!apiKey|
     if(/^\s*\[QUIET\]\s*$/i.test(reply)||!clean(reply)&&!showNums(reply).length){const d=document.createElement('div');handleReply(d,reply);const m=history[history.length-1];if(m&&m.who==='them'){m.hide=true;saveHistory()}}
     else{const t=bubble('typing\u2026','them typing');handleReply(t,reply)}}
   catch(e){}busy=false}
+$('breathBar').onclick=()=>$('breathBadge').click();
 $('breathBadge').onclick=()=>{bm.debug=!bm.debug;bmBadge();toast(bm.debug?'Showing the raw mic numbers (tap again to hide)':'Normal view')};
 $('breathBtn').onclick=()=>{if(bm.on){if(bm.wantResume){bmStop(true);bmStart();return}bmStop()}else bmStart()};
 bmShowBtn();
