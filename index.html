@@ -77,6 +77,7 @@ header{gap:8px!important}header .iconbtn{width:36px;height:36px;font-size:16px;f
 .togrow{display:flex;align-items:center;gap:2px;margin-top:2px;min-width:0}.togrow #status{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-left:4px}
 .togrow .vbtn{font-size:14px;padding:3px;margin:-3px 0}
 #thinkBtn.on{opacity:1;filter:none}
+#breathBtn{opacity:.35;filter:grayscale(1)}#breathBtn.on{opacity:1;filter:none}
 .vbtn.speaking{animation:vpulse 1.1s ease-in-out infinite}
 .send.listening{background:var(--danger);animation:vpulse 1.1s ease-in-out infinite}
 @keyframes vpulse{50%{opacity:.45}}
@@ -177,7 +178,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
     <button class="avatar" id="avatar" aria-label="Photos on or off" style="border:none;padding:0">A</button>
     <div class="who">
       <h1 id="name">Vesper</h1>
-      <div class="togrow"><button class="vbtn" id="plainBtn" aria-label="Plain look on or off">🎨</button><button class="vbtn" id="voiceBtn" aria-label="Her voice on or off">🔇</button><button class="vbtn" id="thinkBtn" aria-label="Thinking mode on or off">💭</button><p id="status">Connecting…</p></div><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="sessBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p>
+      <div class="togrow"><button class="vbtn" id="plainBtn" aria-label="Plain look on or off">🎨</button><button class="vbtn" id="voiceBtn" aria-label="Her voice on or off">🔇</button><button class="vbtn" id="thinkBtn" aria-label="Thinking mode on or off">💭</button><button class="vbtn" id="breathBtn" aria-label="Breathing monitor on or off">🫁</button><p id="status">Connecting…</p></div><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="sessBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="breathBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p>
     </div>
     <button class="iconbtn" id="sessBtn" aria-label="Session settings">♡</button>
     <button class="iconbtn" id="toysBtn" aria-label="Toys">✦</button>
@@ -1421,7 +1422,7 @@ async function askGrok(extra,fast){
   const tr=store.get('train',false);const km=tr?null:keyMoment();
   const msgs=[{role:'system',content:(tr?TRAIN_RULES+'\n\n(Her normal character, for reference only while training:)\n':'')+(persona||DEFAULT_PERSONA)+(tr?'':CORE+EXAMPLES)+memPrompt()+collPrompt()+sessPrompt()+(tr?TRAIN_RULES:'')}].concat(history.slice(-KEEP).map(m=>({role:m.who==='me'?'user':'assistant',content:(m.who==='me'&&m.at?'[sent '+stamp(m.at)+'] ':'')+m.text})));
   if(!tr)upSys(msgs[0].content);
-  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText()+growthTxt+notebookTxt+newsTxt)+nowText()+voiceText()+(tr?'':bkText(km)+chatKeyText(km))+'\n'+cageText();
+  msgs[0].content+=(tr?'':trainText()+planText()+ledgerText()+growthTxt+notebookTxt+newsTxt)+nowText()+voiceText()+(tr?'':bkText(km)+chatKeyText(km))+'\n'+cageText()+bmText();
   if(extra)msgs.push(extra);
   let useTools=true;
   /* key moment in a booked session: the reasoning model writes this reply */
@@ -1827,8 +1828,8 @@ function canTalk(){return (canRecord&&apiKey&&!grokSttBroken)||!!SR}
 function micShow(){const s=$('send');const mic=canTalk()&&!recOn&&!transcribing&&!$('input').value.trim();
   s.textContent=transcribing?'…':recOn?'■':mic?'🎤':'➤';s.classList.toggle('listening',recOn);
   s.setAttribute('aria-label',transcribing?'Turning your words into text':recOn?'Stop listening':mic?'Talk instead of typing':'Send')}
-function startTalk(){if(recOn||transcribing)return;stopVoice();if(canRecord&&apiKey&&!grokSttBroken)startGrokRec();else startRec()}
-function endStream(){clearInterval(mTimer);clearTimeout(mTimer);mTimer=null;
+function startTalk(){if(recOn||transcribing)return;stopVoice();bmPause();if(canRecord&&apiKey&&!grokSttBroken)startGrokRec();else startRec()}
+function endStream(){clearInterval(mTimer);clearTimeout(mTimer);mTimer=null;setTimeout(bmResume,400);
   try{mStream&&mStream.getTracks().forEach(t=>t.stop())}catch(e){}mStream=null;try{mCtx&&mCtx.close()}catch(e){}mCtx=null}
 async function xaiTranscribe(blob){
   const ext=/mp4|m4a|aac/.test(blob.type)?'m4a':/ogg/.test(blob.type)?'ogg':/wav/.test(blob.type)?'wav':'webm';
@@ -1881,7 +1882,7 @@ function startRec(){if(recOn||!SR)return;stopVoice();
   rec.lang=/^en/i.test(navigator.language||'')?navigator.language:'en-AU';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
   rec.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;heard=t.trim();$('input').value=(base?base+' ':'')+heard;autosize()};
   rec.onerror=e=>{err=e.error||'error'};
-  rec.onend=()=>{clearTimeout(guard);recOn=false;rec=null;autosize();
+  rec.onend=()=>{clearTimeout(guard);recOn=false;rec=null;autosize();setTimeout(bmResume,400);
     if(err==='not-allowed'||err==='service-not-allowed'){toast('The phone blocked the mic for this app. Use the keyboard’s mic instead.');return}
     if(err==='aborted')return;
     if(err&&err!=='no-speech'){toast('Didn’t catch that ('+err+'). Try again or type.');return}
@@ -1892,6 +1893,86 @@ function startRec(){if(recOn||!SR)return;stopVoice();
   try{rec.start();recOn=true;wake();micShow()}catch(e){clearTimeout(guard);rec=null;toast('Couldn’t start the mic. Try again.')}}
 if(!canRecord&&!SR){$('vAutoRow').hidden=true;$('vMicTip').textContent='Talking instead of typing isn’t supported in this browser; the keyboard’s own mic button still works.'}
 showVoice();fillVoices();micShow();
+
+/* breathing monitor (10 Dec): the mic measures only how loud Tim is and how fast he breathes, many times a second, here on the device.
+   Nothing is recorded, turned into words or sent anywhere except short number summaries for Vesper. */
+const bm={on:false,paused:false,ctx:null,an:null,src:null,stream:null,tick:null,rep:null,lock:null,
+  calUntil:0,cal:[],base:0,env:0,above:false,lastPeak:0,samples:[],peaks:[],spikes:[],prevAvg:0,lastRep:0,wantResume:false};
+const BM_REPORT_MS=60000;
+function bmWord(r){return r<1.6?'calm':r<3?'breathing harder':r<6?'heavy breathing':r<12?'very loud':'loud cries'}
+function bmSummary(win){const now=Date.now(),from=now-(win||60000);
+  const s=bm.samples.filter(x=>x.t>=from);if(!s.length)return null;
+  const avg=s.reduce((a,x)=>a+x.r,0)/s.length,peak=Math.max(...s.map(x=>x.r));
+  const half=now-(win||60000)/2,a1=s.filter(x=>x.t<half),a2=s.filter(x=>x.t>=half);
+  const m=v=>v.length?v.reduce((a,x)=>a+x.r,0)/v.length:0;const d=m(a2)-m(a1);
+  const trend=!a1.length||!a2.length?'':Math.abs(d)<0.25*Math.max(1,m(a1))?'steady':d>0?'rising':'easing off';
+  const secs=Math.max(1,(now-Math.max(from,s[0].t))/1000);
+  const br=Math.round(bm.peaks.filter(t=>t>=from).length*60/secs),sp=bm.spikes.filter(t=>t>=from).length;
+  return {avg,peak,trend,br,sp,word:bmWord(avg)}}
+function bmLine(x){return x.word+' (about '+x.avg.toFixed(1)+'\u00d7 his calm level, loudest '+x.peak.toFixed(1)+'\u00d7)'+(x.trend?', '+x.trend:'')+', about '+x.br+' breaths a minute'+(x.sp?', '+x.sp+' sudden gasp'+(x.sp>1?'s':'')+' or cr'+(x.sp>1?'ies':'y'):', no sudden gasps')}
+function bmText(){if(!bm.on)return '';
+  if(bm.calUntil>Date.now())return '\n\nBREATHING MONITOR: on, still learning his calm level (he was asked to breathe normally for 20 seconds).';
+  const x=bmSummary(30000);
+  return '\n\nBREATHING MONITOR (on): the app\u2019s mic is measuring how loud Tim is and how fast he breathes (numbers only: no words, nothing recorded; it can\u2019t understand speech). Right now, last 30 seconds: '+(x?bmLine(x):'no reading (mic paused)')+'. You get a reading like this about every minute without him typing, so he can stay lost in it: read his body from it, ride it (push when he\u2019s steady, hold or ease off when he\u2019s peaking or crying out), and tease him about what you can hear. A very loud reading can also be the TV or someone else in the room; if a reading doesn\u2019t fit, ask. It never replaces his word: if he says stop or VOIDLOCK, that wins.'}
+function bmBadge(){const el=$('breathBadge');if(!el)return;if(!bm.on){el.hidden=true;return}el.hidden=false;
+  if(bm.paused){el.textContent='\ud83e\udec1 paused while you talk';return}
+  if(bm.wantResume){el.textContent='\ud83e\udec1 mic stopped \u2014 tap \ud83e\udec1 twice to restart';return}
+  const left=Math.ceil((bm.calUntil-Date.now())/1000);
+  if(left>0){el.textContent='\ud83e\udec1 Breathe normally\u2026 learning your calm level ('+left+'s)';return}
+  const x=bmSummary(10000);const bars=x?Math.min(8,Math.max(1,Math.round(Math.log2(1+x.avg)*2.2))):0;
+  el.textContent='\ud83e\udec1 '+'\u25ae'.repeat(bars)+'\u25af'.repeat(8-bars)+' '+(x?x.word+' \u00b7 '+bmSummary(30000).br+'/min':'')}
+function bmShowBtn(){const b=$('breathBtn');b.classList.toggle('on',bm.on);b.setAttribute('aria-pressed',bm.on?'true':'false')}
+async function bmOpenMic(){
+  bm.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  bm.src=bm.ctx.createMediaStreamSource(bm.stream);bm.src.connect(bm.an);
+  bm.stream.getTracks().forEach(t=>t.onended=()=>{if(bm.on&&!bm.paused){bm.wantResume=true;bmBadge()}})}
+function bmCloseMic(){try{bm.src&&bm.src.disconnect()}catch(e){}bm.src=null;try{bm.stream&&bm.stream.getTracks().forEach(t=>{t.onended=null;t.stop()})}catch(e){}bm.stream=null}
+async function bmStart(){
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){toast('This browser can\u2019t use the mic for the breathing monitor.');return}
+  /* the audio meter must be created inside the tap, or iPhone keeps it silent */
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC){toast('This browser can\u2019t measure sound.');return}
+  try{bm.ctx=new AC()}catch(e){toast('Couldn\u2019t start the sound meter.');return}
+  bm.an=bm.ctx.createAnalyser();bm.an.fftSize=1024;
+  try{await bmOpenMic()}catch(e){try{bm.ctx.close()}catch(x){}bm.ctx=null;
+    toast(e&&e.name==='NotAllowedError'?'The phone blocked the mic for this app. Allow the microphone for it in Settings, then try again.':'Couldn\u2019t open the mic. Try again.');return}
+  if(bm.ctx.state==='suspended')bm.ctx.resume().catch(()=>{});
+  Object.assign(bm,{on:true,paused:false,wantResume:false,calUntil:Date.now()+20000,cal:[],base:0,env:0,above:false,lastPeak:0,samples:[],peaks:[],spikes:[],lastRep:Date.now()});
+  store.set('breathOn',true);bmShowBtn();
+  try{if(navigator.wakeLock)bm.lock=await navigator.wakeLock.request('screen')}catch(e){bm.lock=null}
+  const buf=new Uint8Array(bm.an.fftSize);let fast=0,lastSample=0;
+  bm.tick=setInterval(()=>{if(!bm.on||bm.paused||!bm.src)return;const now=Date.now();
+    bm.an.getByteTimeDomainData(buf);let sum=0;for(let i=0;i<buf.length;i++){const v=(buf[i]-128)/128;sum+=v*v}const rms=Math.sqrt(sum/buf.length);
+    if(now<bm.calUntil){bm.cal.push(rms);return}
+    if(!bm.base){const c=bm.cal.slice().sort((a,b)=>a-b);bm.base=Math.max(0.004,c[Math.floor(c.length/2)]||0.004)}
+    const r=rms/bm.base;bm.env=bm.env*0.7+r*0.3;fast=fast*0.95+r*0.05;
+    if(!bm.above&&bm.env>Math.max(1.6,fast*1.25)&&now-bm.lastPeak>700){bm.above=true;bm.lastPeak=now;bm.peaks.push(now)}
+    else if(bm.above&&bm.env<Math.max(1.3,fast*1.05))bm.above=false;
+    if(r>6&&r>fast*3&&!bm.spikes.some(t=>now-t<1500))bm.spikes.push(now);
+    if(now-lastSample>=200){lastSample=now;bm.samples.push({t:now,r:bm.env});const cut=now-130000;
+      while(bm.samples.length&&bm.samples[0].t<cut)bm.samples.shift();bm.peaks=bm.peaks.filter(t=>t>cut);bm.spikes=bm.spikes.filter(t=>t>cut)}},50);
+  bm.badge=setInterval(bmBadge,1000);bmBadge();
+  bm.rep=setInterval(bmReport,5000);
+  toast('Breathing monitor on. Breathe normally for 20 seconds so it learns your calm level.')}
+function bmStop(silent){if(!bm.on&&!bm.ctx)return;bm.on=false;bm.paused=false;bm.wantResume=false;
+  clearInterval(bm.tick);clearInterval(bm.rep);clearInterval(bm.badge);bmCloseMic();try{bm.ctx&&bm.ctx.close()}catch(e){}bm.ctx=null;
+  try{bm.lock&&bm.lock.release()}catch(e){}bm.lock=null;store.set('breathOn',false);bmShowBtn();bmBadge();if(!silent)toast('Breathing monitor off')}
+function bmPause(){if(!bm.on||bm.paused)return;bm.paused=true;bmCloseMic();bmBadge()}
+async function bmResume(){if(!bm.on||(!bm.paused&&!bm.wantResume)||recOn||transcribing)return;
+  try{if(bm.ctx.state==='suspended')await bm.ctx.resume();await bmOpenMic();bm.paused=false;bm.wantResume=false}catch(e){bm.paused=false;bm.wantResume=true}bmBadge()}
+document.addEventListener('visibilitychange',()=>{if(!bm.on)return;
+  if(document.visibilityState==='visible'){bm.wantResume=true;bmResume();if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>bm.lock=l).catch(()=>{})}});
+/* about once a minute Vesper gets the reading without Tim typing; skipped while she's busy, he's just written, or the app is in the background */
+async function bmReport(){if(!bm.on||bm.paused||bm.calUntil>Date.now()||!apiKey||busy||document.visibilityState!=='visible')return;
+  const now=Date.now();if(now-bm.lastRep<BM_REPORT_MS)return;
+  const lastMe=[...history].reverse().find(m=>m.who==='me'&&!m.hide);if(lastMe&&lastMe.at&&now-lastMe.at<30000)return;
+  const x=bmSummary(60000);if(!x)return;bm.lastRep=now;busy=true;
+  history.push({who:'me',hide:true,text:'[The app: breathing monitor, last minute: '+bmLine(x)+'. Tim can\u2019t see this and didn\u2019t type it. Use it to read how he\u2019s taking things and adjust if you want (toys, timers, your next step). Then either speak to him briefly, in character, or reply with just [QUIET] if nothing needs saying.]'});saveHistory();
+  try{const reply=await askGrok(null,true);
+    if(/^\s*\[QUIET\]\s*$/i.test(reply)||!clean(reply)&&!showNums(reply).length){const d=document.createElement('div');handleReply(d,reply);const m=history[history.length-1];if(m&&m.who==='them'){m.hide=true;saveHistory()}}
+    else{const t=bubble('typing\u2026','them typing');handleReply(t,reply)}}
+  catch(e){}busy=false}
+$('breathBtn').onclick=()=>{if(bm.on){if(bm.wantResume){bmStop(true);bmStart();return}bmStop()}else bmStart()};
+bmShowBtn();
 function setThink(on,say){store.set('thinkOn',on);$('thinkOn').checked=on;const b=$('thinkBtn');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
   if(say)toast(on?'Thinking mode on: she thinks it through when something isn\u2019t working':'Thinking mode off: she always answers quickly (except key moments in booked sessions)')}
 setThink(store.get('thinkOn',true));$('thinkOn').onchange=e=>setThink(e.target.checked,true);$('thinkBtn').onclick=()=>setThink(!store.get('thinkOn',true),true);
@@ -1998,7 +2079,7 @@ $('goalSave').onclick=()=>{whoGoal=$('goalTx').value.trim()||GOAL_DEFAULT;$('goa
 $('goalReset').onclick=()=>{whoGoal=GOAL_DEFAULT;$('goalTx').value=whoGoal;store.set('whoGoal',whoGoal);pushWho();toast('Growth goal reset')};
 let rpArmed=false;$('resetPersona').onclick=()=>{if(!rpArmed){rpArmed=true;$('resetPersona').textContent='Tap again to replace with basic';setTimeout(()=>{rpArmed=false;$('resetPersona').textContent='Reset to basic'},3000);return}rpArmed=false;$('resetPersona').textContent='Reset to basic';persona=DEFAULT_PERSONA;$('persona').value=persona;store.set('persona',persona);pushWho();toast('Basic character restored')};
 $('newChat').onclick=()=>{$('sheet').hidden=true;openSess(true)};
-$('void').onclick=async()=>{stopVoice();{const b=bkActive();if(b){b.status='cancelled';saveLedger();bkBadge()}}if(recOn&&rec)rec.abort();if(check)clearCheck();clearLater();note('VOIDLOCK sent…');
+$('void').onclick=async()=>{stopVoice();bmStop(true);{const b=bkActive();if(b){b.status='cancelled';saveLedger();bkBadge()}}if(recOn&&rec)rec.abort();if(check)clearCheck();clearLater();note('VOIDLOCK sent…');
   const r=await toyCall({action:'VOIDLOCK'});const ok=toyOk(r)||(r&&r.lock_write_confirmed);
   logToy('VOIDLOCK used: everything stopped and locked');locked=true;store.set('locked',true);showLock();
   note(ok?'🔒 VOIDLOCK: toys stopped and locked. Tap Unlock when you\u2019re ready.':'⚠️ VOIDLOCK sent, but not confirmed ('+toyWhy(r)+'). Use the off buttons or Lovense Remote too.');
