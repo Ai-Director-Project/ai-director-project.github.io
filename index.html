@@ -1747,7 +1747,10 @@ const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAAB
 const hasPhoneVoice=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);
 function saveVoice(){store.set('voice',voice);showVoice()}
 /* phones only let a page make sound after a tap, so the first tap anywhere quietly unlocks the speaker for later replies */
-function vUnlock(){if(vUnlocked)return;vUnlocked=true;
+function vUnlock(){if(vUnlocked)return;
+  /* if she is already talking the speaker is unlocked: never swap her voice for the silent clip (that was cutting her off when he touched the screen) */
+  if((!vAudio.paused&&!vAudio.ended&&vAudio.src&&vAudio.src!==SILENT)||(hasPhoneVoice&&speechSynthesis.speaking)){vUnlocked=true;return}
+  vUnlocked=true;
   try{vAudio.muted=true;vAudio.src=SILENT;const p=vAudio.play();const back=()=>{vAudio.muted=false};if(p)p.then(back,()=>{back();vUnlocked=false});else back()}catch(e){vAudio.muted=false;vUnlocked=false}
   try{if(hasPhoneVoice){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}}
 document.addEventListener('pointerdown',vUnlock,{capture:true});
