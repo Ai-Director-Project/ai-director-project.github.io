@@ -1539,7 +1539,7 @@ function dupText(a,b){const n=x=>String(x||'').toLowerCase().replace(/[^a-z0-9 ]
 function handleReply(t,reply){
   const tx0=clean(reply),dupDrop=!!tx0&&sentRecent.some(x=>Date.now()-x.at<600000&&dupText(x.t,tx0));if(dupDrop)act('note','Dropped a repeated reply: '+tx0.slice(0,120));
   if((/\[CHECKIN\]/i.test(reply)||/\bL\s*[,\/]?\s*A\s*[,\/]?\s*(?:and\s+)?F\b/.test(reply))&&Date.now()-lafLast>8*60000){lafLast=Date.now();store.set('lafLast',lafLast);setTimeout(showLaf,600)}
-  t.classList.remove('typing'); const tx=clean(reply); const quiet=dupDrop||/^\s*\[QUIET\]\s*$/i.test(reply); history.push({who:'them',text:reply,at:Date.now(),...(quiet?{hide:true}:{})}); saveHistory();
+  t.classList.remove('typing'); const tx=clean(reply); const quiet=dupDrop||/^\s*\[QUIET\]\s*$/i.test(reply); history.push({who:'them',text:reply,at:Date.now(),...(quiet?{hide:true}:{})}); saveHistory();if(!quiet&&tx){sentRecent.push({t:tx,at:Date.now()});sentRecent=sentRecent.slice(-10)}
   if(quiet){t.remove();markLatest()}
   if(quiet){}else if(tx||!showNums(reply).length)t.textContent=tx||'…'; else t.remove();
   showNums(reply).forEach(n=>picBubble(n,true));
