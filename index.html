@@ -1914,12 +1914,13 @@ function bmSummary(win){const now=Date.now(),from=now-(win||60000);
   const trend=!a1.length||!a2.length?'':Math.abs(d)<0.25*Math.max(1,m1)?'steady':d>0?'rising':'easing off';
   const secs=Math.max(1,(now-Math.max(from,s[0].t))/1000);
   const br=Math.round(bm.peaks.filter(t=>t>=from).length*60/secs),sp=bm.spikes.filter(t=>t>=from).length;
-  return {avg,peak,trend,br,sp,word:bmWord(avg)}}
-function bmLine(x){return x.word+' (about '+x.avg.toFixed(1)+'\u00d7 his calm level, loudest '+x.peak.toFixed(1)+'\u00d7)'+(x.trend?', '+x.trend:'')+', about '+x.br+' breaths a minute'+(x.sp?', '+x.sp+' sudden gasp'+(x.sp>1?'s':'')+' or cr'+(x.sp>1?'ies':'y'):', no sudden gasps')}
+  const vo=(bm.moans||[]).filter(t=>t>=from).length;
+  return {avg,peak,trend,br,sp,vo,word:bmWord(avg)}}
+function bmLine(x){return x.word+' (about '+x.avg.toFixed(1)+'\u00d7 his calm level, loudest '+x.peak.toFixed(1)+'\u00d7)'+(x.trend?', '+x.trend:'')+', about '+x.br+' breaths a minute'+(x.sp?', '+x.sp+' sudden gasp'+(x.sp>1?'s':'')+' or cr'+(x.sp>1?'ies':'y'):', no sudden gasps')+(x.vo?', '+x.vo+' moan'+(x.vo>1?'s':'')+' or wordless voice sound'+(x.vo>1?'s':''):'')}
 function bmText(){if(!bm.on)return '';
   if(bm.calUntil>Date.now())return '\n\nBREATHING MONITOR: on, still learning his calm level (he was asked to breathe normally for 20 seconds).';
   const x=bmSummary(30000);
-  return '\n\nBREATHING MONITOR (on): the app\u2019s mic is measuring how loud Tim is and how fast he breathes (numbers only: no words, nothing recorded; it can\u2019t understand speech). Right now, last 30 seconds: '+(x?bmLine(x):'no reading (mic paused)')+'. You get a reading like this about every minute without him typing, so he can stay lost in it: read his body from it, ride it (push when he\u2019s steady, hold or ease off when he\u2019s peaking or crying out), and tease him about what you can hear. He can also see a live breathing bar across the top of his screen that grows with every breath (blue when calm, red when he\u2019s loud; the middle mark is heavy breathing, about 10\u00d7 his calm level) and flashes on a gasp, so you can make games of it (e.g. keep it under the middle mark while you turn things up). A very loud reading can also be the TV or someone else in the room; if a reading doesn\u2019t fit, ask. It never replaces his word: if he says stop or VOIDLOCK, that wins.'}
+  return '\n\nBREATHING MONITOR (on): the app\u2019s mic is measuring how loud Tim is and how fast he breathes (numbers only: no words, nothing recorded; it can\u2019t understand speech). Right now, last 30 seconds: '+(x?bmLine(x):'no reading (mic paused)')+'. You get a reading like this about every minute without him typing, so he can stay lost in it: read his body from it, ride it (push when he\u2019s steady, hold or ease off when he\u2019s peaking or crying out), and tease him about what you can hear. He can also see a live breathing bar across the top of his screen that grows with every breath (blue when calm, red when he\u2019s loud; the middle mark is heavy breathing, about 10\u00d7 his calm level) and flashes on a gasp, so you can make games of it (e.g. keep it under the middle mark while you turn things up). A very loud reading can also be the TV or someone else in the room; if a reading doesn\u2019t fit, ask. It never replaces his word: if he says stop or VOIDLOCK, that wins. HANDS-FREE WORDS: anything he says out loud is turned into text and arrives as his message starting with \ud83c\udf99\ufe0f (it can mishear in the middle of things; if it doesn\u2019t make sense, ask, and a short word like more, stop or wait is him steering). Saying VOIDLOCK out loud triggers VOIDLOCK by itself.'}
 function bmBadge(){const el=$('breathBadge');if(!el)return;if(!bm.on){el.hidden=true;return}el.hidden=false;
   if(bm.paused){el.textContent='\ud83e\udec1 paused while you talk';return}
   if(bm.wantResume){el.textContent='\ud83e\udec1 mic stopped \u2014 tap \ud83e\udec1 twice to restart';return}
@@ -1934,10 +1935,40 @@ function bmBar(r,gasp){const bar=$('breathBar');if(!bar)return;
   fill.style.width=(f*100).toFixed(1)+'%';fill.style.backgroundColor='hsl('+Math.round(200-f*200)+',85%,'+(55-f*5)+'%)';
   if(gasp){bar.classList.add('flash');clearTimeout(bm.flashT);bm.flashT=setTimeout(()=>bar.classList.remove('flash'),350)}}
 function bmBarShow(){const bar=$('breathBar');if(bar){bar.hidden=!bm.on;if(!bm.on)bmBar(1,false)}}
+/* is this moment a voice (talking or moaning has a pitch) rather than rushing air? */
+function bmVoiced(buf,rms){if(rms<bm.base*2.5)return false;const fs=bm.ctx.sampleRate/4,n=Math.floor(buf.length/4);
+  const x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=buf[i*4];let r0=0;for(let i=0;i<n;i++)r0+=x[i]*x[i];if(!r0)return false;
+  const lo=Math.floor(fs/400),hi=Math.min(n-8,Math.ceil(fs/80));let best=0;
+  for(let l=lo;l<=hi;l++){let r=0;for(let i=0;i+l<n;i++)r+=x[i]*x[i+l];r/=r0*(n-l)/n;if(r>best)best=r}
+  return best>0.55}
+function bmVoice(buf,rms,now){const v=bmVoiced(buf,rms);bm.vRecent=bm.vRecent.filter(t=>now-t<300);if(v)bm.vRecent.push(now);
+  const sr=bm.ctx.sampleRate;
+  if(!bm.seg){if(bm.vRecent.length>=3)bm.seg={start:Math.max(0,bm.wpos-Math.round(sr*0.7)),t0:now,last:now}}
+  else{if(v)bm.seg.last=now;
+    if(now-bm.seg.last>900||now-bm.seg.t0>8000){const sg=bm.seg;bm.seg=null;if(sg.last-sg.t0<200)return;
+      bmClip(sg.start,bm.wpos)}}}
+function bmWav(start,end){const R=bm.ring,L=R.length,sr=bm.ctx.sampleRate;start=Math.max(start,end-L+1);
+  const out=16000,ratio=sr/out,n=Math.floor((end-start)/ratio),pcm=new Int16Array(n);
+  for(let i=0;i<n;i++){const v=R[Math.floor(start+i*ratio)%L];pcm[i]=Math.max(-32767,Math.min(32767,Math.round(v*32767)))}
+  const b=new ArrayBuffer(44+pcm.length*2),d=new DataView(b);const w=(o,t)=>{for(let i=0;i<t.length;i++)d.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');d.setUint32(4,36+pcm.length*2,true);w(8,'WAVE');w(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);
+  d.setUint32(24,out,true);d.setUint32(28,out*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,pcm.length*2,true);
+  new Int16Array(b,44).set(pcm);return new Blob([b],{type:'audio/wav'})}
+const BM_FILLER=/^[\s.,!?…'"-]*(?:(?:m+|h?m+|a+h*|o+h*|u+h*|u+m+|h+a+|ha+|ah+|oh+|uh+|mm+h*|ooh+|aah+|hah?|huh|ugh+|nnn*g*h*)[\s.,!?…'"-]*)*$/i;
+async function bmClip(start,end){if(!apiKey||grokSttBroken||!bm.ring)return;
+  if(bm.sttBusy){bm.sttNext=[start,end];return}bm.sttBusy=true;const herVoice=b_speaking();let text='';
+  try{text=await xaiTranscribe(bmWav(start,end))}catch(e){text=''}
+  bm.sttBusy=false;if(bm.sttNext&&bm.on){const nx=bm.sttNext;bm.sttNext=null;setTimeout(()=>bmClip(nx[0],nx[1]),0)}
+  if(!bm.on)return;text=String(text||'').trim();
+  if(/void\s*-?\s*lock/i.test(text)){toast('Heard VOIDLOCK');$('void').click();return}
+  if(!text||text.length<2||BM_FILLER.test(text)){bm.moans.push(Date.now());return}
+  if(herVoice)return; /* probably her own voice coming out of the speaker */
+  bmHeard(text)}
+function bmHeard(text){const inp=$('input'),saved=inp.value;inp.value='🎙️ '+text;send();inp.value=saved;autosize()}
 function bmShowBtn(){bmBarShow();const b=$('breathBtn');b.classList.toggle('on',bm.on);b.setAttribute('aria-pressed',bm.on?'true':'false')}
 async function bmOpenMic(){
   bm.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-  bm.src=bm.ctx.createMediaStreamSource(bm.stream);bm.src.connect(bm.an);
+  bm.src=bm.ctx.createMediaStreamSource(bm.stream);bm.src.connect(bm.an);if(bm.sp)bm.src.connect(bm.sp);
   bm.stream.getTracks().forEach(t=>t.onended=()=>{if(bm.on&&!bm.paused){bm.wantResume=true;bmBadge()}})}
 function bmCloseMic(){try{bm.src&&bm.src.disconnect()}catch(e){}bm.src=null;try{bm.stream&&bm.stream.getTracks().forEach(t=>{t.onended=null;t.stop()})}catch(e){}bm.stream=null}
 async function bmStart(){
@@ -1945,7 +1976,13 @@ async function bmStart(){
   /* the audio meter must be created inside the tap, or iPhone keeps it silent */
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC){toast('This browser can\u2019t measure sound.');return}
   try{bm.ctx=new AC()}catch(e){toast('Couldn\u2019t start the sound meter.');return}
-  bm.an=bm.ctx.createAnalyser();bm.an.fftSize=1024;
+  bm.an=bm.ctx.createAnalyser();bm.an.fftSize=2048;
+  /* hands-free words: keep the last 12 seconds of sound in memory only (never saved), so a word can be cut out with a little lead-in */
+  try{const sr=bm.ctx.sampleRate;bm.ring=new Float32Array(Math.round(sr*12));bm.wpos=0;bm.seg=null;bm.vRecent=[];bm.moans=[];
+    bm.sp=bm.ctx.createScriptProcessor(4096,1,1);
+    bm.sp.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0),R=bm.ring,L=R.length;for(let i=0;i<d.length;i++)R[(bm.wpos+i)%L]=d[i];bm.wpos+=d.length;
+      const o=e.outputBuffer.getChannelData(0);o.fill(0)};
+    bm.sp.connect(bm.ctx.destination)}catch(e){bm.sp=null}
   try{await bmOpenMic()}catch(e){try{bm.ctx.close()}catch(x){}bm.ctx=null;
     toast(e&&e.name==='NotAllowedError'?'The phone blocked the mic for this app. Allow the microphone for it in Settings, then try again.':'Couldn\u2019t open the mic. Try again.');return}
   if(bm.ctx.state==='suspended')bm.ctx.resume().catch(()=>{});
@@ -1958,6 +1995,7 @@ async function bmStart(){
   bm.tick=setInterval(()=>{if(!bm.on||bm.paused||!bm.src)return;const now=Date.now();
     bm.an.getFloatTimeDomainData(buf);let sum=0;for(let i=0;i<buf.length;i++)sum+=buf[i]*buf[i];const rms=Math.sqrt(sum/buf.length);
     bm.lastRms=rms;
+    if(bm.sp&&bm.base&&now>=bm.calUntil)bmVoice(buf,rms,now);
     if(now<bm.calUntil){bm.cal.push(rms);return}
     if(!calBase){calBase=Math.max(0.00005,bmPct(bm.cal,0.5)||0.00005);bm.base=calBase}
     bucket=Math.max(bucket,rms);
@@ -1977,7 +2015,7 @@ async function bmStart(){
   bm.badge=setInterval(bmBadge,1000);bmBadge();
   bm.rep=setInterval(bmReport,5000);
   toast('Breathing monitor on. Breathe normally for 20 seconds so it learns your calm level.')}
-function bmStop(silent){if(!bm.on&&!bm.ctx)return;bm.on=false;bm.paused=false;bm.wantResume=false;
+function bmStop(silent){if(!bm.on&&!bm.ctx)return;bm.on=false;bm.paused=false;bm.wantResume=false;try{bm.sp&&bm.sp.disconnect()}catch(e){}bm.sp=null;bm.seg=null;bm.ring=null;
   clearInterval(bm.tick);clearInterval(bm.rep);clearInterval(bm.badge);bmCloseMic();try{bm.ctx&&bm.ctx.close()}catch(e){}bm.ctx=null;
   try{bm.lock&&bm.lock.release()}catch(e){}bm.lock=null;store.set('breathOn',false);bmShowBtn();bmBadge();if(!silent)toast('Breathing monitor off')}
 function bmPause(){if(!bm.on||bm.paused)return;bm.paused=true;bmCloseMic();bmBadge()}
