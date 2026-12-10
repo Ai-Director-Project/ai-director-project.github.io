@@ -178,7 +178,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
     <button class="avatar" id="avatar" aria-label="Photos on or off" style="border:none;padding:0">A</button>
     <div class="who">
       <h1 id="name">Vesper</h1>
-      <div class="togrow"><button class="vbtn" id="plainBtn" aria-label="Plain look on or off">🎨</button><button class="vbtn" id="voiceBtn" aria-label="Her voice on or off">🔇</button><button class="vbtn" id="thinkBtn" aria-label="Thinking mode on or off">💭</button><button class="vbtn" id="breathBtn" aria-label="Breathing monitor on or off">🫁</button><p id="status">Connecting…</p></div><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="sessBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="breathBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p>
+      <div class="togrow"><button class="vbtn" id="plainBtn" aria-label="Plain look on or off">🎨</button><button class="vbtn" id="voiceBtn" aria-label="Her voice on or off">🔇</button><button class="vbtn" id="thinkBtn" aria-label="Thinking mode on or off">💭</button><button class="vbtn" id="breathBtn" aria-label="Breathing monitor on or off">🫁</button><p id="status">Connecting…</p></div><p id="timerBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="sessBadge" hidden style="margin:0;font-size:12px;opacity:.85"></p><p id="breathBadge" hidden style="margin:0;font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></p>
     </div>
     <button class="iconbtn" id="sessBtn" aria-label="Session settings">♡</button>
     <button class="iconbtn" id="toysBtn" aria-label="Toys">✦</button>
@@ -1919,8 +1919,8 @@ function bmBadge(){const el=$('breathBadge');if(!el)return;if(!bm.on){el.hidden=
   if(bm.wantResume){el.textContent='\ud83e\udec1 mic stopped \u2014 tap \ud83e\udec1 twice to restart';return}
   const left=Math.ceil((bm.calUntil-Date.now())/1000);
   if(left>0){el.textContent='\ud83e\udec1 Breathe normally\u2026 learning your calm level ('+left+'s)';return}
-  const x=bmSummary(10000);const bars=x?Math.min(8,Math.max(1,Math.round(Math.log2(1+x.avg)*2.2))):0;
-  el.textContent='\ud83e\udec1 '+'\u25ae'.repeat(bars)+'\u25af'.repeat(8-bars)+' '+(x?x.word+' \u00b7 '+bmSummary(30000).br+'/min':'')}
+  const x=bmSummary(10000);const bars=x?Math.min(6,Math.max(1,Math.round(Math.log2(1+x.avg)*1.7))):0;const br=x?bmSummary(30000).br:0;
+  el.textContent='\ud83e\udec1 '+'\u25ae'.repeat(bars)+'\u25af'.repeat(6-bars)+' '+(x?x.word+(br?' \u00b7 '+br+'/min':''):'')}
 function bmShowBtn(){const b=$('breathBtn');b.classList.toggle('on',bm.on);b.setAttribute('aria-pressed',bm.on?'true':'false')}
 async function bmOpenMic(){
   bm.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
