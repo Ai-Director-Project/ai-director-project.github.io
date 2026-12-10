@@ -1906,6 +1906,14 @@ const bm={on:false,paused:false,ctx:null,an:null,src:null,stream:null,tick:null,
 const BM_REPORT_MS=60000;
 function bmWord(r){return r<3?'calm':r<8?'breathing harder':r<20?'heavy breathing':r<50?'very loud':'loud cries'}
 function bmPct(a,p){if(!a.length)return 0;const b=a.slice().sort((x,y)=>x-y);return b[Math.min(b.length-1,Math.floor(p*b.length))]}
+/* breaths a minute from the rhythm of the loudness (repeating pattern), so heavy breathing that never goes quiet still counts */
+function bmRate(now,win){const s=bm.samples.filter(x=>x.t>=now-win);if(s.length<75)return null;
+  const v=s.map(x=>Math.log(Math.max(1,x.r))),m=v.reduce((a,b)=>a+b,0)/v.length,d=v.map(x=>x-m);let e=0;for(const x of d)e+=x*x;if(e<0.5)return null;
+  const step=(s[s.length-1].t-s[0].t)/(s.length-1)/1000,lo=Math.max(2,Math.round(1.2/step)),hi=Math.min(Math.floor(d.length/2),Math.round(10/step));
+  const c=[];for(let l=lo;l<=hi;l++){let r=0;for(let i=0;i+l<d.length;i++)r+=d[i]*d[i+l];c.push({l,r:r/e*d.length/(d.length-l)})}
+  const pk=c.filter((x,i)=>i>0&&i<c.length-1&&x.r>=c[i-1].r&&x.r>=c[i+1].r);if(!pk.length)return null;
+  const best=Math.max(...pk.map(x=>x.r));if(best<0.25)return null;const pick=pk.find(x=>x.r>=best*0.8);
+  return Math.round(60/(pick.l*step))}
 function bmSummary(win){const now=Date.now(),from=now-(win||60000);
   const s=bm.samples.filter(x=>x.t>=from);if(!s.length)return null;
   const avg=bmPct(s.map(x=>x.r),0.8),peak=Math.max(...s.map(x=>x.r));
@@ -1913,7 +1921,7 @@ function bmSummary(win){const now=Date.now(),from=now-(win||60000);
   const m1=bmPct(a1,0.8),m2=bmPct(a2,0.8),d=m2-m1;
   const trend=!a1.length||!a2.length?'':Math.abs(d)<0.25*Math.max(1,m1)?'steady':d>0?'rising':'easing off';
   const secs=Math.max(1,(now-Math.max(from,s[0].t))/1000);
-  const br=Math.round(bm.peaks.filter(t=>t>=from).length*60/secs),sp=bm.spikes.filter(t=>t>=from).length;
+  const br=bmRate(now,Math.max(30000,win||0))??Math.round(bm.peaks.filter(t=>t>=from).length*60/secs),sp=bm.spikes.filter(t=>t>=from).length;
   const vo=(bm.moans||[]).filter(t=>t>=from).length;
   return {avg,peak,trend,br,sp,vo,word:bmWord(avg)}}
 function bmLine(x){return x.word+' (about '+x.avg.toFixed(1)+'\u00d7 his calm level, loudest '+x.peak.toFixed(1)+'\u00d7)'+(x.trend?', '+x.trend:'')+', about '+x.br+' breaths a minute'+(x.sp?', '+x.sp+' sudden gasp'+(x.sp>1?'s':'')+' or cr'+(x.sp>1?'ies':'y'):', no sudden gasps')+(x.vo?', '+x.vo+' moan'+(x.vo>1?'s':'')+' or wordless voice sound'+(x.vo>1?'s':''):'')}
