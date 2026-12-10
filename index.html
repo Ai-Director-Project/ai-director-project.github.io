@@ -1899,7 +1899,7 @@ showVoice();fillVoices();micShow();
 const bm={on:false,paused:false,ctx:null,an:null,src:null,stream:null,tick:null,rep:null,lock:null,
   calUntil:0,cal:[],base:0,env:0,above:false,lastPeak:0,samples:[],peaks:[],spikes:[],prevAvg:0,lastRep:0,wantResume:false};
 const BM_REPORT_MS=60000;
-function bmWord(r){return r<2?'calm':r<4?'breathing harder':r<8?'heavy breathing':r<16?'very loud':'loud cries'}
+function bmWord(r){return r<3?'calm':r<8?'breathing harder':r<20?'heavy breathing':r<50?'very loud':'loud cries'}
 function bmPct(a,p){if(!a.length)return 0;const b=a.slice().sort((x,y)=>x-y);return b[Math.min(b.length-1,Math.floor(p*b.length))]}
 function bmSummary(win){const now=Date.now(),from=now-(win||60000);
   const s=bm.samples.filter(x=>x.t>=from);if(!s.length)return null;
@@ -1920,8 +1920,8 @@ function bmBadge(){const el=$('breathBadge');if(!el)return;if(!bm.on){el.hidden=
   if(bm.wantResume){el.textContent='\ud83e\udec1 mic stopped \u2014 tap \ud83e\udec1 twice to restart';return}
   const left=Math.ceil((bm.calUntil-Date.now())/1000);
   if(left>0){el.textContent='\ud83e\udec1 Breathe normally\u2026 learning your calm level ('+left+'s)';return}
-  const x=bmSummary(10000);const bars=x?Math.min(6,Math.max(1,Math.round(Math.log2(1+x.avg)*1.7))):0;const br=x?bmSummary(30000).br:0;
-  if(bm.debug&&x){el.textContent='\ud83e\udec1 mic '+(bm.lastRms*1000).toFixed(1)+' \u00b7 calm '+(bm.base*1000).toFixed(1)+' \u00b7 \u00d7'+x.avg.toFixed(1)+' '+x.word+' \u00b7 '+br+'/min';return}
+  const x=bmSummary(10000);const bars=x?Math.min(6,Math.max(1,Math.round(Math.log2(1+x.avg)*1.1))):0;const br=x?bmSummary(30000).br:0;
+  if(bm.debug&&x){el.textContent='\ud83e\udec1 mic '+(bm.lastRms*1000).toFixed(2)+' \u00b7 calm '+(bm.base*1000).toFixed(2)+' \u00b7 \u00d7'+x.avg.toFixed(1)+' '+x.word+' \u00b7 '+br+'/min';return}
   el.textContent='\ud83e\udec1 '+'\u25ae'.repeat(bars)+'\u25af'.repeat(6-bars)+' '+(x?x.word+(br?' \u00b7 '+br+'/min':''):'')}
 function bmShowBtn(){const b=$('breathBtn');b.classList.toggle('on',bm.on);b.setAttribute('aria-pressed',bm.on?'true':'false')}
 async function bmOpenMic(){
@@ -1941,24 +1941,25 @@ async function bmStart(){
   Object.assign(bm,{on:true,paused:false,wantResume:false,calUntil:Date.now()+20000,cal:[],base:0,env:0,above:false,lastPeak:0,samples:[],peaks:[],spikes:[],lastRep:Date.now()});
   store.set('breathOn',true);bmShowBtn();
   try{if(navigator.wakeLock)bm.lock=await navigator.wakeLock.request('screen')}catch(e){bm.lock=null}
-  const buf=new Uint8Array(bm.an.fftSize);let fast=0,lastSample=0;
+  /* full-precision samples: the coarse 8-bit reading can't see anything quieter than a raised voice */
+  const buf=new Float32Array(bm.an.fftSize);let fast=0,lastSample=0;
   let bucket=0,raw=[],calBase=0;
   bm.tick=setInterval(()=>{if(!bm.on||bm.paused||!bm.src)return;const now=Date.now();
-    bm.an.getByteTimeDomainData(buf);let sum=0;for(let i=0;i<buf.length;i++){const v=(buf[i]-128)/128;sum+=v*v}const rms=Math.sqrt(sum/buf.length);
+    bm.an.getFloatTimeDomainData(buf);let sum=0;for(let i=0;i<buf.length;i++)sum+=buf[i]*buf[i];const rms=Math.sqrt(sum/buf.length);
     bm.lastRms=rms;
     if(now<bm.calUntil){bm.cal.push(rms);return}
-    if(!calBase){calBase=Math.max(0.0003,bmPct(bm.cal,0.5)||0.0003);bm.base=calBase}
+    if(!calBase){calBase=Math.max(0.00005,bmPct(bm.cal,0.5)||0.00005);bm.base=calBase}
     bucket=Math.max(bucket,rms);
     if(now-lastSample<200)return;lastSample=now;const b=bucket;bucket=0;
     raw.push({t:now,v:b});while(raw.length&&raw[0].t<now-60000)raw.shift();
     /* calm level follows the quiet gaps between breaths, so a noisy calibration corrects itself */
-    if(raw.length>50)bm.base=Math.max(0.0003,Math.min(calBase,bmPct(raw.map(x=>x.v),0.15)));
+    if(raw.length>50)bm.base=Math.max(0.00005,Math.min(calBase,bmPct(raw.map(x=>x.v),0.15)));
     const r=b/bm.base;bm.env=bm.env*0.5+r*0.5;
     const recent=bm.samples.filter(x=>x.t>now-10000).map(x=>x.r);const hi=Math.max(2,bmPct(recent,0.7)*0.6),lo=Math.max(1.4,hi*0.6);
     if(!bm.above&&bm.env>hi&&now-bm.lastPeak>600){bm.above=true;bm.lastPeak=now;bm.peaks.push(now)}
     else if(bm.above&&bm.env<lo)bm.above=false;
     const med2=bmPct(bm.samples.filter(x=>x.t>now-2000).map(x=>x.r),0.5)||1;
-    if(r>8&&r>med2*3&&!bm.spikes.some(t=>now-t<1500))bm.spikes.push(now);
+    if(r>40&&r>med2*4&&!bm.spikes.some(t=>now-t<1500))bm.spikes.push(now);
     bm.samples.push({t:now,r:bm.env});const cut=now-130000;
     while(bm.samples.length&&bm.samples[0].t<cut)bm.samples.shift();bm.peaks=bm.peaks.filter(t=>t>cut);bm.spikes=bm.spikes.filter(t=>t>cut)},50);
   bm.badge=setInterval(bmBadge,1000);bmBadge();
