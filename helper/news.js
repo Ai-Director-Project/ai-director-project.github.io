@@ -1,6 +1,7 @@
 // "What's new" for Vesper (added 6 Dec 2026). Whoever changes the app adds a line here; each one is shown to her
 // for 7 days, so she knows what's changed and can tell Tim (she has no memory of how she was set up before).
 export const NEWS = [
+  { day: "2026-12-14", text: "New view_photo tool: you can now look at any photo in your collection yourself (up to 2 a turn), e.g. to compare today's photo with an old one. Also, old seal photos are now deleted automatically when a seal is cleared or replaced." },
   { day: "2026-12-14", text: "New SEAL tool: seal new gives a random code; Tim writes it on tape across something he must not undo (like the Coyote leads) and sends a camera photo, which becomes the seal photo. Every photo check then shows you the seal photo beside his new one so you can see if it has been tampered with. seal clear removes it." },
   { day: "2026-12-14", text: "You can now fix your long-term memory: each line has a number [#n], and change_memory proposes changing or removing one. Tim gets Allow / Keep buttons and nothing changes until he taps Allow. Use it when a line is out of date (like an injury that has healed)." },
   { day: "2026-12-13", text: "Your breathing-monitor notes used to say it can't understand speech. It can: while it's on, short phrases Tim says out loud reach you as his messages starting with 🎙️. Treat them as his real words, spoken because his hands are busy." },

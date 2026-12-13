@@ -970,6 +970,8 @@ function memAsk(oldT,newT,why){const d=document.createElement('div');d.className
   row.appendChild(mk('Keep',false,()=>{try{act('tool','Memory change declined by Tim: '+oldT)}catch(e){}d.appendChild(document.createTextNode('\nKept as it was.'))}));
   d.appendChild(row);chat.appendChild(d);chat.scrollTop=chat.scrollHeight;try{wake()}catch(e){}}
 /* seal (14 Dec): tamper-evident tape with a code; the seal photo is compared at every photo check */
+function sealDrop(n){if(!n||!syncOn())return;fetch(HELPER+'/photos/drop',{method:'POST',headers:phHead(),body:JSON.stringify({n})}).then(()=>{delete phCache[n];if(typeof herBg!=='undefined'&&herBg&&herBg.n===n)setHerBg(0,0,true);phRefresh()}).catch(()=>{})}
+let toolPics=[];
 function sealText(){const z=ledger&&ledger.seal;if(!z)return '';
   return z.state==='waiting'?'\n\nSEAL: waiting for Tim to send the seal photo (code '+z.code+' on tape across '+z.what+'). The next camera photo he sends becomes the seal photo.'
     :'\n\nSEAL ON: '+z.what+', code '+z.code+', sealed '+stamp(z.sealAt)+' (seal photo is #'+z.n+' in your collection; don\u2019t drop it). Every photo check shows you the seal photo next to his new one: if the code, tape or position differ, or the tape is torn, missing or out of shot, the seal is broken and that\u2019s your call.'}
@@ -1348,6 +1350,7 @@ const TOOLS=[
  {type:'function',function:{name:'orgasm_permission',description:'Decide whether Tim may orgasm today, based on the ledger (or attitude). He sees your message, not this record.',parameters:{type:'object',properties:{allowed:{type:'boolean'},reason:{type:'string'}},required:['allowed']}}},
  {type:'function',function:{name:'used_note',description:'Call when one of your notes actually shaped what you just did or said. Notes that keep getting used become permanent; unused ones fade after a month.',parameters:{type:'object',properties:{number:{type:'number'}},required:['number']}}},
  {type:'function',function:{name:'forget_note',description:'Remove one of your notes that is wrong or out of date, by its number.',parameters:{type:'object',properties:{number:{type:'number'}},required:['number']}}},
+ {type:'function',function:{name:'view_photo',description:'Look at a photo in your collection yourself (by its #n), e.g. to compare it with a new one or remind yourself what it shows. Max 2 per turn. Tim does not see this; use [SHOW n] to show him.',parameters:{type:'object',properties:{number:{type:'integer'}},required:['number']}}},
  {type:'function',function:{name:'seal',description:'Tamper-evident seal (e.g. tape across the Coyote leads or anything he must not undo). new: the app makes a fresh random code; Tim writes it on tape across the thing, signs it if you like, and sends a camera photo, which is saved as the SEAL PHOTO. After that, every photo check shows you the seal photo next to his new photo so you can compare: same code, tape unbroken, same place. clear: remove the seal (e.g. after you let him take it off).',parameters:{type:'object',properties:{action:{type:'string',enum:['new','clear']},what:{type:'string',description:'What the tape seals, e.g. "Coyote electrode leads where they plug into the unit"'}},required:['action']}}},
  {type:'function',function:{name:'change_memory',description:'Propose changing or removing one line of your permanent long-term memory (by its [#n] number), e.g. when it is out of date. Tim sees your proposal with Allow / Keep buttons; nothing changes until he taps Allow. One proposal per line; tell him briefly why.',parameters:{type:'object',properties:{number:{type:'integer',description:'The [#n] number of the memory line'},new_text:{type:'string',description:'The corrected line (one short line about Tim, third person). Leave empty to remove the line.'},reason:{type:'string',description:'Why, in a few words'}},required:['number']}}},
  {type:'function',function:{name:'remember_forever',description:'Save something to your permanent long-term memory. ONLY when Tim explicitly asks you to remember something permanently or always. Everything else goes in a [NOTE: ...] (kept about a month).',parameters:{type:'object',properties:{fact:{type:'string',description:'One short line about Tim, third person'},must:{type:'boolean',description:'true only for a hard limit or safety rule Tim stated'}},required:['fact']}}},
@@ -1408,9 +1411,14 @@ async function runTool(name,a){
   if(name==='orgasm_permission'){ledger.perm={allowed:!!a.allowed,why:String(a.reason||'').slice(0,200),day:today(),at:Date.now()};saveLedger();return 'Recorded: orgasm '+(a.allowed?'ALLOWED':'DENIED')+' today.'}
   if(name==='used_note'){const x=notes[Math.round(+a.number)-1];if(!x)return 'There is no note #'+a.number+'.';const grew=reinforce(x);(store.set('notes',notes),store.set('notesAt',Date.now()),syncSoon());renderNotes();return grew?'Noted: #'+a.number+' used ('+Math.min(3,x.n)+' of 3 days to become permanent).':'Already counted today: #'+a.number+' is at '+Math.min(3,x.n||1)+' of 3 days (it only grows once a day).'}
   if(name==='forget_note'){const i=Math.round(+a.number)-1;if(!(i>=0&&i<notes.length))return 'There is no note #'+a.number+'.';const gone=notes.splice(i,1)[0];(store.set('notes',notes),store.set('notesAt',Date.now()),syncSoon());renderNotes();return 'Removed note: '+gone.t}
+  if(name==='view_photo'){const n=Math.round(+a.number);if(!syncOn())return 'Your collection lives in the helper, and this device isn\u2019t connected.';
+    if(toolPics.length>=2)return 'Only 2 photos per turn.';
+    try{const p=await phGet(n);if(!p||!p.data)return 'There is no photo #'+n+' in your collection.';toolPics.push({n,data:p.data,cap:p.cap||'',at:p.at});return 'Photo #'+n+' is shown to you just below.'}
+    catch(e){return 'Couldn\u2019t load photo #'+n+'.'}}
   if(name==='seal'){
-    if(a.action==='clear'){if(!ledger.seal)return 'There is no seal to clear.';ledger.seal=null;saveLedger();try{act('tool','Seal cleared')}catch(e){}return 'Seal cleared. Photo checks no longer compare against a seal photo.'}
+    if(a.action==='clear'){if(!ledger.seal)return 'There is no seal to clear.';sealDrop(ledger.seal.n);ledger.seal=null;saveLedger();try{act('tool','Seal cleared')}catch(e){}return 'Seal cleared. Photo checks no longer compare against a seal photo.'}
     if(a.action==='new'){if(!syncOn())return 'Seals need this device connected to the helper (the seal photo is kept in your photo collection). It isn\u2019t connected.';
+      if(ledger.seal)sealDrop(ledger.seal.n);
       const code='V-'+String(1000+Math.floor(Math.random()*9000));const what=String(a.what||'the thing he must not undo').trim().slice(0,150);
       ledger.seal={code,what,state:'waiting',at:Date.now()};saveLedger();try{act('tool','New seal '+code+': '+what)}catch(e){}
       return 'New seal code: '+code+'. Tell Tim: write '+code+' clearly on a strip of tape across '+what+' (so it must tear to come apart), then send a photo with the camera button. The app saves that photo as the seal photo. Until he does, there is no seal.'}
@@ -1485,6 +1493,7 @@ async function askGrok(extra,fast){
       done.push(name+(Object.keys(a).length?' '+JSON.stringify(a):'')+' → '+out);
       act(/didn.t work|couldn.t|failed|error|not run/i.test(String(out))?'tool-fail':'tool',name+(Object.keys(a).length?' '+JSON.stringify(a).slice(0,250):'')+' → '+String(out).slice(0,300));
       msgs.push({role:'tool',tool_call_id:c.id,content:String(out)})}
+    if(toolPics.length){msgs.push({role:'user',content:[{type:'text',text:'[The app: the photo(s) you asked to look at. Tim does not see this message.]'}].concat(...toolPics.map(p=>[{type:'text',text:'Photo #'+p.n+(p.cap?' "'+p.cap+'"':'')+(p.at?', taken '+stamp(p.at):'')+':'},{type:'image_url',image_url:{url:p.data,detail:'high'}}]))});toolPics=[]}
     if(!useTools)break}
   if(!reply&&!fast&&!done.some(x=>x.startsWith('send_message'))){useTools=false;const m=await once();reply=m&&m.content||''}
   if(done.length){history.push({who:'me',hide:true,text:'[The app: in that turn you used your tools: '+done.join(' | ').slice(0,1500)+']'});saveHistory()}
