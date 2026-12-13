@@ -958,6 +958,17 @@ let mem=store.get('mem',{n:0,f:[]});if(!mem||!Array.isArray(mem.f))mem={n:0,f:[]
 mem.f=mem.f.filter(x=>{if(/^Nipple clamps: build in breaks/i.test(x.t)){const k=x.t.toLowerCase();if(!mem.gone.includes(k))mem.gone.push(k);return false}return true});
 function forget(t){const k=String(t).toLowerCase();if(!mem.gone.includes(k))mem.gone.push(k);mem.gone=mem.gone.slice(-3000)}
 function unforget(t){const k=String(t).toLowerCase();mem.gone=mem.gone.filter(x=>x!==k)}
+/* change_memory (14 Dec): Vesper proposes, Tim taps Allow or Keep */
+function memAsk(oldT,newT,why){const d=document.createElement('div');d.className='note memask';
+  d.textContent=(newT?'Vesper wants to change a memory line\nFrom: '+oldT+'\nTo: '+newT:'Vesper wants to remove a memory line: '+oldT)+(why?'\nWhy: '+why:'');d.style.whiteSpace='pre-wrap';
+  const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;justify-content:center;margin-top:8px';
+  const mk=(lbl,pri,fn)=>{const b=document.createElement('button');b.className='btn'+(pri?' primary':'');b.textContent=lbl;b.onclick=()=>{row.remove();d.classList.remove('memask');fn()};return b};
+  row.appendChild(mk('Allow',true,()=>{const x=mem.f.find(y=>y.t===oldT);if(!x){d.appendChild(document.createTextNode('\n(That line is already gone.)'));return}
+    if(newT){forget(oldT);unforget(newT);x.t=newT;x.d=new Date().toLocaleDateString('en-CA')}else{forget(oldT);mem.f.splice(mem.f.indexOf(x),1)}
+    saveMem();try{act('tool','Memory '+(newT?'changed':'removed')+' (Tim allowed): '+oldT+(newT?' \u2192 '+newT:''))}catch(e){}
+    d.appendChild(document.createTextNode('\n\u2714 Done: memory '+(newT?'updated':'line removed')+'.'))}));
+  row.appendChild(mk('Keep',false,()=>{try{act('tool','Memory change declined by Tim: '+oldT)}catch(e){}d.appendChild(document.createTextNode('\nKept as it was.'))}));
+  d.appendChild(row);chat.appendChild(d);chat.scrollTop=chat.scrollHeight;try{wake()}catch(e){}}
 function saveMem(noSync){store.set('mem',mem);renderMem();if(!noSync)syncSoon()}
 /* share memory between devices through the Cloudflare helper */
 const HELPER='https://home-helper.timlangham73.workers.dev';
@@ -1068,9 +1079,9 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 setInterval(()=>{if(document.visibilityState==='visible'&&!busy)syncChat()},60000);
 function memSize(){return mem.f.reduce((a,x)=>a+x.t.length+4,0)}
 function memText(){if(!mem.f.length)return '';
-  let t='\n\nYOUR LONG-TERM MEMORY OF TIM (built up from everything he has told you over time; it is true unless he corrects it. Use it naturally and let it shape what you do; don\u2019t recite it back to him):';
+  let t='\n\nYOUR LONG-TERM MEMORY OF TIM (built up from everything he has told you over time; it is true unless he corrects it. Use it naturally and let it shape what you do; don\u2019t recite it back to him. Each line has a number [#n]. If a line is out of date or wrong, propose a fix with change_memory: Tim gets Allow/Keep buttons and nothing changes until he taps Allow):';
   MEM_SECTIONS.forEach(sec=>{const L=mem.f.filter(x=>x.s===sec);if(!L.length)return;
-    t+=sec===MUST?'\nMUST ALWAYS RESPECT (his real-life situation and limits. Every task, request and photo must fit ALL of these. Breaking one makes a task impossible for him):\n':'\n'+sec.toUpperCase()+':\n';t+=L.map(x=>'- '+x.t).join('\n')});
+    t+=sec===MUST?'\nMUST ALWAYS RESPECT (his real-life situation and limits. Every task, request and photo must fit ALL of these. Breaking one makes a task impossible for him):\n':'\n'+sec.toUpperCase()+':\n';t+=L.map(x=>'- [#'+(mem.f.indexOf(x)+1)+'] '+x.t).join('\n')});
   return t}
 function renderMem(){const k=Math.round(memSize()/1000);
   $('memStat').textContent=mem.f.length?mem.f.length+' things remembered (about '+(k<1?'1':k)+' thousand characters).':'Nothing caught yet.';
@@ -1333,6 +1344,7 @@ const TOOLS=[
  {type:'function',function:{name:'orgasm_permission',description:'Decide whether Tim may orgasm today, based on the ledger (or attitude). He sees your message, not this record.',parameters:{type:'object',properties:{allowed:{type:'boolean'},reason:{type:'string'}},required:['allowed']}}},
  {type:'function',function:{name:'used_note',description:'Call when one of your notes actually shaped what you just did or said. Notes that keep getting used become permanent; unused ones fade after a month.',parameters:{type:'object',properties:{number:{type:'number'}},required:['number']}}},
  {type:'function',function:{name:'forget_note',description:'Remove one of your notes that is wrong or out of date, by its number.',parameters:{type:'object',properties:{number:{type:'number'}},required:['number']}}},
+ {type:'function',function:{name:'change_memory',description:'Propose changing or removing one line of your permanent long-term memory (by its [#n] number), e.g. when it is out of date. Tim sees your proposal with Allow / Keep buttons; nothing changes until he taps Allow. One proposal per line; tell him briefly why.',parameters:{type:'object',properties:{number:{type:'integer',description:'The [#n] number of the memory line'},new_text:{type:'string',description:'The corrected line (one short line about Tim, third person). Leave empty to remove the line.'},reason:{type:'string',description:'Why, in a few words'}},required:['number']}}},
  {type:'function',function:{name:'remember_forever',description:'Save something to your permanent long-term memory. ONLY when Tim explicitly asks you to remember something permanently or always. Everything else goes in a [NOTE: ...] (kept about a month).',parameters:{type:'object',properties:{fact:{type:'string',description:'One short line about Tim, third person'},must:{type:'boolean',description:'true only for a hard limit or safety rule Tim stated'}},required:['fact']}}},
  {type:'function',function:{name:'task_step',description:'Move through a guided task: next (he has done the current step and told you how it went), back (repeat the previous step), or skip.',parameters:{type:'object',properties:{id:{type:'number'},action:{type:'string',enum:['next','back','skip']}},required:['id','action']}}},
  {type:'function',function:{name:'save_task_idea',description:'Save a new task file to his task folder: whenever Tim suggests or describes a task he wants, loves one you gave him, or you find a good one by research. task = short name and one-line summary. details = the full file: steps, what is needed, how long, how you check it, a discreet version for when family is home, a private version, and ways to make it harder.',parameters:{type:'object',properties:{task:{type:'string'},details:{type:'string'},private:{type:'boolean',description:'true if it needs him alone'},source:{type:'string',enum:['tim','online','vesper'],description:'whose idea: tim (his), online (from research), vesper (yours)'}},required:['task']}}},
@@ -1391,6 +1403,10 @@ async function runTool(name,a){
   if(name==='orgasm_permission'){ledger.perm={allowed:!!a.allowed,why:String(a.reason||'').slice(0,200),day:today(),at:Date.now()};saveLedger();return 'Recorded: orgasm '+(a.allowed?'ALLOWED':'DENIED')+' today.'}
   if(name==='used_note'){const x=notes[Math.round(+a.number)-1];if(!x)return 'There is no note #'+a.number+'.';const grew=reinforce(x);(store.set('notes',notes),store.set('notesAt',Date.now()),syncSoon());renderNotes();return grew?'Noted: #'+a.number+' used ('+Math.min(3,x.n)+' of 3 days to become permanent).':'Already counted today: #'+a.number+' is at '+Math.min(3,x.n||1)+' of 3 days (it only grows once a day).'}
   if(name==='forget_note'){const i=Math.round(+a.number)-1;if(!(i>=0&&i<notes.length))return 'There is no note #'+a.number+'.';const gone=notes.splice(i,1)[0];(store.set('notes',notes),store.set('notesAt',Date.now()),syncSoon());renderNotes();return 'Removed note: '+gone.t}
+  if(name==='change_memory'){const i=Math.round(+a.number)-1;const x=mem.f[i];if(!x)return 'There is no memory line #'+a.number+'.';
+    const nt=String(a.new_text||'').trim().slice(0,400);if(nt&&nt===x.t)return 'That is already what line #'+a.number+' says.';
+    if(chat.querySelectorAll('.memask').length>=3)return 'Not shown: Tim already has 3 memory changes waiting for his answer. Wait for him to answer those first.';
+    memAsk(x.t,nt,String(a.reason||'').trim().slice(0,200));return 'Shown to Tim with Allow / Keep buttons. Nothing changes until he taps Allow; you\u2019ll see the result in your memory next time. Don\u2019t propose it again.'}
   if(name==='remember_forever'){const t=String(a.fact||'').trim().slice(0,400);if(!t)return 'Nothing saved.';const sec=a.must?MUST:'Things he has told her';unforget(t);mem.f.push({s:sec,t,d:new Date().toLocaleDateString('en-CA')});saveMem();return 'Saved permanently under "'+sec+'".'}
   if(name==='task_step'){const x=ledger.tasks.find(t=>t.id===+a.id);if(!x||!x.steps||!x.steps.length)return 'Task #'+a.id+' has no steps.';
     x.cur=Math.max(0,Math.min(x.steps.length,(x.cur||0)+(a.action==='back'?-1:1)));saveLedger();
