@@ -25,6 +25,15 @@ export function mergeChat(a, b) {
   const history = [...map.values()]
     .sort((x, y) => (x.at || 0) - (y.at || 0) || (x.id < y.id ? -1 : 1))
     .slice(-200);
+  // the same Vesper reply arriving twice (e.g. two devices answering the same thing) is kept but hidden
+  const norm = x => String(x || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  const seen = [];
+  for (const m of history) {
+    if (m.who !== "them" || m.hide) continue;
+    const t = norm(m.text); if (t.length < 20) continue;
+    if (seen.some(x => x.t === t && (+m.at || 0) - x.at < 30 * 60000)) { m.hide = true; m.dup = true; continue; }
+    seen.push({ t, at: +m.at || 0 });
+  }
   return { history, cleared };
 }
 
