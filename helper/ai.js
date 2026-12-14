@@ -19,6 +19,8 @@ export function toGlm(body, think) {
   const eff = "high"; // Tim prefers quality over speed (9 Dec)
   delete b.reasoning_effort;
   b.model = GLM;
+  if (b.temperature == null) b.temperature = 0.7;
+  if (b.top_p == null) b.top_p = 0.9;
   b.reasoning = { effort: eff };
   b.max_tokens = think ? Math.max(+b.max_tokens || 0, 12000) : 8000;
   b.provider = GLM_HOSTS;

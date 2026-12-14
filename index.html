@@ -621,7 +621,7 @@ async function aiChat(url,opts){
   if(!useGLM())return fetch(url,opts);
   let b;try{b=JSON.parse(opts.body)}catch(e){return fetch(url,opts)}
   const think=b.model===THINK_MODEL||!!b.reasoning_effort;
-  const nb=Object.assign({},b,{model:GLM_MODEL,reasoning:{effort:'high'},max_tokens:think?Math.max(+b.max_tokens||0,12000):8000,provider:GLM_HOSTS});
+  const nb=Object.assign({temperature:0.7,top_p:0.9},b,{model:GLM_MODEL,reasoning:{effort:'high'},max_tokens:think?Math.max(+b.max_tokens||0,12000):8000,provider:GLM_HOSTS});
   delete nb.reasoning_effort;
   /* each GLM try gets its own time limit, so there is always time left for Grok to answer if GLM is slow */
   const t0=Date.now();
@@ -636,9 +636,10 @@ async function aiChat(url,opts){
     const left=(think?100000:80000)-(Date.now()-t0);if(left<15000)break;
     try{const r=await go(Math.min(left-10000,think?85000:55000));
       if(r.ok){const j=await r.json().catch(()=>null);
-        if(aiUsable(j)){const m=j.choices[0].message;delete m.reasoning;delete m.reasoning_details;
+        if(j&&j.provider)try{const L=store.get('glmHosts',{});L[j.provider]=(L[j.provider]||0)+1;store.set('glmHosts',L)}catch(e){}
+        if(aiUsable(j)){const m=j.choices[0].message;delete m.reasoning;delete m.reasoning_details;try{if(!think)act('message','GLM reply via '+(j.provider||'unknown host'))}catch(e){}
           return new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}})}
-        why='empty or garbled reply'}
+        why='empty or garbled reply'+(j&&j.provider?' from '+j.provider:'')}
       else{why='error '+r.status;if(r.status!==429&&r.status<500)break}}
     catch(e){if(opts.signal&&opts.signal.aborted)throw e;why=(e&&e.name==='AbortError')?'too slow':'no connection';if(why==='too slow')break}}
   try{act('error','GLM failed ('+why+')'+(apiKey?', Grok answered instead':''))}catch(e){}
