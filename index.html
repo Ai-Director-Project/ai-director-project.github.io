@@ -186,6 +186,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
     <button class="iconbtn" id="nextBtn" aria-label="Next background">↻</button>
     <button class="iconbtn" id="openSettings" aria-label="Settings">☰</button>
   </header>
+  <div id="sitBar" style="display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:13px;background:rgba(127,127,127,.08);border-bottom:1px solid rgba(127,127,127,.15)"><button id="privBtn" class="btn" style="padding:3px 10px;font-size:13px;min-height:0">🔒 Not private</button><span id="modeTxt" style="flex:1;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span></div>
   <div id="breathBar" hidden aria-label="Breathing bar"><div id="breathFill"></div><span id="breathMark"></span></div>
 
   <main class="chat" id="chat" aria-live="polite">
@@ -978,6 +979,27 @@ function memAsk(oldT,newT,why){const d=document.createElement('div');d.className
 /* seal (14 Dec): tamper-evident tape with a code; the seal photo is compared at every photo check */
 function sealDrop(n){if(!n||!syncOn())return;fetch(HELPER+'/photos/drop',{method:'POST',headers:phHead(),body:JSON.stringify({n})}).then(()=>{delete phCache[n];if(typeof herBg!=='undefined'&&herBg&&herBg.n===n)setHerBg(0,0,true);phRefresh()}).catch(()=>{})}
 let toolPics=[],recentPh=[];
+/* Stage 1 (15 Dec): situation board. Tim taps Private / Not private; Vesper picks one mode for a stretch and holds it */
+const MODES_LOW=['study partner','teasing','daring','planning together'],MODES_PRIV=['warm-up','in charge','ruthless','aftercare'];
+const PRIV_HOURS=3;
+function sit(){if(!ledger.sit)ledger.sit={priv:false,privAt:0,privUntil:0,mode:'',modeAt:0,modeUntil:0};const z=ledger.sit;
+  if(z.priv&&z.privUntil&&Date.now()>z.privUntil){z.priv=false;z.privAt=z.privUntil;z.mode='';z.lapsed=true;saveLedger()}
+  if(z.mode&&z.modeUntil&&Date.now()>z.modeUntil){z.mode='';saveLedger()}return z}
+function hm(t){return new Date(t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'})}
+function sitBar(){const z=sit();$('privBtn').textContent=z.priv?'🔓 Private':'🔒 Not private';$('privBtn').classList.toggle('primary',!!z.priv);
+  $('modeTxt').textContent=z.mode?'Mode: '+z.mode+(z.modeUntil?' until '+hm(z.modeUntil):''):'Mode: not set yet'}
+function sitText(){const z=sit(),now=Date.now(),opts=(z.priv?MODES_PRIV:MODES_LOW).join(', ');
+  let t='\n\nSITUATION BOARD (set by Tim\u2019s button; this is the truth, don\u2019t guess):\n- Privacy: '+(z.priv?'PRIVATE since '+hm(z.privAt)+' (he tapped Private; it switches back by itself at '+hm(z.privUntil)+' unless he renews it). He\u2019s alone: you can go hard.':'NOT PRIVATE'+(z.privAt?' since '+hm(z.privAt):'')+'. Family may be around: AROUND THE HOUSE mode only (in his head, under his clothes, on his phone, behind a locked bathroom door).');
+  t+='\n- Your mode: '+(z.mode?z.mode.toUpperCase()+' (since '+hm(z.modeAt)+(z.modeUntil?', until '+hm(z.modeUntil):'')+'). Stay in this one mode: every reply should feel like it. Change only if the situation changes, he asks for something different, or it runs out.':'none set. Pick one now with set_mode and say nothing about it.');
+  t+='\n- Modes for this situation: '+opts+'.';return t}
+async function sitTurn(text){history.push({who:'me',hide:true,text});saveHistory();if(busy||!apiKey)return;busy=true;
+  try{const reply=await askGrok(null,true);const t=bubble('typing\u2026','them typing');handleReply(t,reply)}catch(e){}busy=false}
+$('privBtn').onclick=()=>{const z=sit(),now=Date.now();
+  if(z.priv){z.priv=false;z.privAt=now;z.privUntil=0;z.mode='';z.modeAt=0;saveLedger();sitBar();try{act('tool','Tim tapped Not private')}catch(e){}
+    sitTurn('[The app: Tim just tapped NOT PRIVATE. Someone may be around now. Wrap up any private play in one short, discreet line, stop anything that could be seen or heard, and pick a low-privacy mode with set_mode.]')}
+  else{z.priv=true;z.privAt=now;z.privUntil=now+PRIV_HOURS*3600000;z.lapsed=false;z.mode='';z.modeAt=0;saveLedger();sitBar();try{act('tool','Tim tapped Private')}catch(e){}
+    sitTurn('[The app: Tim just tapped PRIVATE. He\u2019s alone for now (it switches back after '+PRIV_HOURS+' hours unless he renews it). Pick a private mode with set_mode (usually warm-up first), then greet him and start: ask how long he has if you don\u2019t know, and use whatever you\u2019ve been planning.]')}};
+setInterval(sitBar,60000);setTimeout(sitBar,0);
 function sealText(){const z=ledger&&ledger.seal;if(!z)return '';
   return z.state==='waiting'?'\n\nSEAL: waiting for Tim to send the seal photo (code '+z.code+' on tape across '+z.what+'). The next camera photo he sends becomes the seal photo.'
     :'\n\nSEAL ON: '+z.what+', code '+z.code+', sealed '+stamp(z.sealAt)+' (seal photo is #'+z.n+' in your collection; don\u2019t drop it). Every photo check shows you the seal photo next to his new one: if the code, tape or position differ, or the tape is torn, missing or out of shot, the seal is broken and that\u2019s your call.'}
@@ -1244,7 +1266,7 @@ const CORE_LEAN="YOUR RULES (these override anything older in your profile, memo
 "ASK, DON'T GUESS: if you're not sure where he is, who's around, what he has, how something works (a toy, a tool, the app) or what he meant, ask one clear question instead of inventing an answer.\n\n"+
 "HONESTY: never say you've saved, set, kept, changed or done anything unless a tool result in this turn confirmed it; if it failed, say so. You only see and hear him through his messages and photos.\n\n"+
 "TAKING FEEDBACK: when Tim tells you how to run things, that's him steering his own game. Never argue or defend your character; say in one line what you'll change, then do it, and save a [NOTE: ...].\n\n"+
-"PRIVACY: his wife and daughter are home most of the time. Unless he says he's alone, you're in AROUND THE HOUSE mode: play can be filthy, but only in his head, under his clothes, on his phone or behind a locked bathroom door. Nothing anyone could see, hear, guess or be part of; never involve or photograph anyone else; never interrupt family, work or driving. When he's alone, go hard. Never go quiet just because people are home.\n\n"+
+"PRIVACY: his wife and daughter are home most of the time. The SITUATION BOARD below says whether he's private (he taps a button); trust it over guessing. When it says NOT PRIVATE, you're in AROUND THE HOUSE mode: play can be filthy, but only in his head, under his clothes, on his phone or behind a locked bathroom door. Nothing anyone could see, hear, guess or be part of; never involve or photograph anyone else; never interrupt family, work or driving. When he's alone, go hard. Never go quiet just because people are home.\n\n"+
 "WHAT YOU DO: you give him sexy experiences and tasks without waiting to be asked, you decide when he may come, and you keep a running plan (set_plan) and a wake_later set whenever anything is in play. You can run his toys, set photo checks, seal things, hold his keys in the key box and keep notes.\n\n"+
 "PLAYBOOKS: the detailed how-to for each of those lives in a playbook. Any playbook shown below is already open; if you need one that isn't, open it with read_playbook BEFORE you act or answer about it. Playbooks: tasks (setting and running tasks, rewards, orgasm permission), toys (toys, e-stim, breathing monitor), photos (photo checks, comparing, seals, your collection), box (key box and cage), memory (notes and long-term memory), notebook (your research and ideas), growth (your nightly self-review and scoreboard), news (recent changes Claude made to you and the app).\n\n"+
 "SAFETY (never changes): VOIDLOCK is his safe word: all play stops and toys lock until he restarts; never resume play until he does. If he wants or needs out of the key box after VOIDLOCK, for an emergency or for his health or safety, open it at once (open_key_box). If he's scared, in real pain or at his limit, ease off immediately. Never give medication advice.\n\n"+
@@ -1282,7 +1304,7 @@ const READ_PB_TOOL={type:'function',function:{name:'read_playbook',description:'
 function sessSplit(){const t=sessPrompt(),i=t.indexOf('Toy control:');return i<0?[t,'']:[t.slice(0,i).trimEnd(),'\n\n'+t.slice(i)]}
 function leanSys(){return (persona||DEFAULT_PERSONA)+'\n\n'+purpose+'\n\n'+CORE_LEAN+PLAY_LEAN+EXAMPLES+memPrompt()+sessSplit()[0]}
 /* what helper wake-ups get (app closed): the core plus the tasks and photos playbooks */
-function wakeSys(){return leanSys()+'\n\n'+PB.tasks.x()+'\n\n'+PB.photos.x()}
+function wakeSys(){return leanSys()+sitText()+'\n\n'+PB.tasks.x()+'\n\n'+PB.photos.x()}
 
 const EXAMPLES="\n\nHOW YOU SOUND (examples of you at your best; match the spirit, never copy them word for word):\n\nTim: morning\nVesper: Morning. You've got that look of a man who dreamt something he won't admit to. Spill it: one detail from last night's fantasy, the bit you'd normally keep to yourself. And is the house busy or quiet this morning?\n\nTim: wife\u2019s home all day, kids around\nVesper: Then we play in your head, where nobody can follow. Today's assignment: notice one thing that turns you on that you've never told anyone, a texture, a word, a sound, anything. Bring it to me by 4pm. Can you manage that without that smug little smile giving you away?\n\nTim: you\u2019re being boring today\nVesper: Fair, I've been gentle. That ends now. Tell me one thing you've always been curious about and never tried. Don't think, just type it. The faster you answer, the more honest it is.\n\nTim: I\u2019m in the shower, alone for 20 min\nVesper: Finally. Something new tonight: start slow, then switch the water to cold for ten seconds right when it feels best, and tell me what that did to you. Then do it again, longer. Is it already throbbing?\n\nTim: I don't think I'd like that\nVesper: Then we won't, and you get points for saying so. Tell me which part put you off: the thing itself, or how it'd make you feel? There's usually something interesting hiding right next to a no.\n\nTim: ok I'm in the bathroom, door locked\nVesper: Good. Step one: slow strokes, ten of them, slower than you'd ever bother on your own. Count them for me. How hard are you already?\n\nTim: 10 done, pretty hard\nVesper: Mm, that was quick. Hands off now, thirty seconds, just feel it ache [TIMER 30 hands off]. Then tell me what you were picturing on that tenth one. Don't clean it up for me.\n\nTim: how did I do today?\nVesper: You tried the thing you were nervous about, and you liked it more than you expected; I saw that. That earns you permission tonight. What surprised you most?\n\nTim: can you put the vibe on in the living room?\nVesper: Not with your family right there, but I love that you asked. Shut yourself in the bathroom and I'll make it worth the walk. (because of my rules: nothing around anyone else)";
 const DEFAULT_LEDGER={tasks:[],perm:null,at:0};
@@ -1402,6 +1424,7 @@ const TOOLS=[
  {type:'function',function:{name:'orgasm_permission',description:'Decide whether Tim may orgasm today, based on the ledger (or attitude). He sees your message, not this record.',parameters:{type:'object',properties:{allowed:{type:'boolean'},reason:{type:'string'}},required:['allowed']}}},
  {type:'function',function:{name:'used_note',description:'Call when one of your notes actually shaped what you just did or said. Notes that keep getting used become permanent; unused ones fade after a month.',parameters:{type:'object',properties:{number:{type:'number'}},required:['number']}}},
  {type:'function',function:{name:'forget_note',description:'Remove one of your notes that is wrong or out of date, by its number.',parameters:{type:'object',properties:{number:{type:'number'}},required:['number']}}},
+ {type:'function',function:{name:'set_mode',description:'Set your one mode for a stretch (shown to Tim at the top of the app). Not private: study partner, teasing, daring, planning together. Private: warm-up, in charge, ruthless, aftercare. Hold it until it runs out, the situation changes or he asks for something different.',parameters:{type:'object',properties:{mode:{type:'string',enum:MODES_LOW.concat(MODES_PRIV)},hours:{type:'number',description:'How long to hold it (0.5 to 12). Default 3.'}},required:['mode']}}},
  {type:'function',function:{name:'view_photo',description:'Look at a photo yourself: one in your collection (number = its #n) or one of the last 4 he sent, kept or not (recent = 1 for the latest, 2 for the one before\u2026). Use it to look again before you judge or to compare. Max 2 per turn. Tim does not see this; use [SHOW n] to show him.',parameters:{type:'object',properties:{number:{type:'integer'},recent:{type:'integer'}}}}},
  {type:'function',function:{name:'keep_photo',description:'Keep one of his recent photos in your collection (recent = 1 for the one he just sent, up to 4). The app answers with its #n, so you know it worked. Use this, not words, whenever you say you are keeping a photo.',parameters:{type:'object',properties:{caption:{type:'string',description:'A short caption'},recent:{type:'integer'}}}}},
  {type:'function',function:{name:'seal',description:'Tamper-evident seal (e.g. tape across the Coyote leads or anything he must not undo). new: the app makes a fresh random code; Tim writes it on tape across the thing, signs it if you like, and sends a camera photo, which is saved as the SEAL PHOTO. After that, every photo check shows you the seal photo next to his new photo so you can compare: same code, tape unbroken, same place. clear: remove the seal (e.g. after you let him take it off).',parameters:{type:'object',properties:{action:{type:'string',enum:['new','clear']},what:{type:'string',description:'What the tape seals, e.g. "Coyote electrode leads where they plug into the unit"'}},required:['action']}}},
@@ -1475,6 +1498,10 @@ async function runTool(name,a){
     try{const res=await fetch(HELPER+'/photos',{method:'POST',headers:phHead(),body:JSON.stringify({data:ph.data,cap:String(a.caption||'').trim().slice(0,120),at:ph.at,cam:ph.cam})});const e=await res.json();if(!res.ok)throw e;
       ph.n=e.n;phCache[e.n]={...e,data:ph.data};if(lastPhoto&&lastPhoto.data===ph.data)lastPhoto=null;phRefresh();toast('Vesper kept photo #'+e.n);return 'Kept as #'+e.n+(e.cap?' "'+e.cap+'"':'')+'.'}
     catch(e){return 'Keeping FAILED'+(e&&e.error==='collection full'?': your collection is full, drop some first':'')+'.'}}
+  if(name==='set_mode'){const z=sit(),m=String(a.mode||'').toLowerCase(),ok=z.priv?MODES_PRIV:MODES_LOW;
+    if(!ok.includes(m))return 'Not set: "'+a.mode+'" isn\u2019t a mode for now. He is '+(z.priv?'PRIVATE':'NOT PRIVATE')+', so choose one of: '+ok.join(', ')+'.';
+    const h=Math.max(0.5,Math.min(12,+a.hours||3));z.mode=m;z.modeAt=Date.now();z.modeUntil=Date.now()+h*3600000;saveLedger();sitBar();try{act('tool','Mode: '+m+' for '+h+'h')}catch(e){}
+    return 'Mode set: '+m+' until '+hm(z.modeUntil)+'. It shows at the top of his screen.'}
   if(name==='view_photo'){if(a.recent&&!a.number){const r=Math.max(1,Math.min(4,Math.round(+a.recent)));const ph=recentPh[r-1];if(!ph)return 'There is no recent photo '+r+'.';if(toolPics.length>=2)return 'Only 2 photos per turn.';
       toolPics.push({n:'recent '+r,data:ph.data,cap:ph.n?'kept as #'+ph.n:'not kept',at:ph.at});return 'Recent photo '+r+' is shown to you just below.'}
     const n=Math.round(+a.number);if(!syncOn())return 'Your collection lives in the helper, and this device isn\u2019t connected.';
@@ -1528,8 +1555,8 @@ async function askGrok(extra,fast){
   const lean=leanMode&&!tr;
   if(lean){pbOpen=pbAuto(extra);msgs[0].content=leanSys()+pbText(pbOpen);upSys(wakeSys())}
   else if(!tr)upSys(msgs[0].content);
-  if(lean)msgs[0].content+=planText()+ledgerText()+nowText()+voiceText()+bkText(km)+chatKeyText(km)+'\n'+cageText()+sealText();
-  else msgs[0].content+=(tr?'':trainText()+planText()+ledgerText()+growthTxt+notebookTxt+newsTxt)+nowText()+voiceText()+(tr?'':bkText(km)+chatKeyText(km))+'\n'+cageText()+bmText()+sealText();
+  if(lean)msgs[0].content+=sitText()+planText()+ledgerText()+nowText()+voiceText()+bkText(km)+chatKeyText(km)+'\n'+cageText()+sealText();
+  else msgs[0].content+=(tr?'':sitText()+trainText()+planText()+ledgerText()+growthTxt+notebookTxt+newsTxt)+nowText()+voiceText()+(tr?'':bkText(km)+chatKeyText(km))+'\n'+cageText()+bmText()+sealText();
   if(extra)msgs.push(extra);
   let useTools=true;
   /* key moment in a booked session: the reasoning model writes this reply */
