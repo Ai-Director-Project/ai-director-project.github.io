@@ -1032,10 +1032,16 @@ function sitText(){const z=sit(),now=Date.now(),opts=(z.priv?MODES_PRIV:MODES_LO
   t+='\n- Modes for this situation: '+opts+'.';return t}
 async function sitTurn(text){history.push({who:'me',hide:true,text});saveHistory();if(busy||!apiKey)return;busy=true;
   try{const reply=await askGrok(null,true);const t=bubble('typing\u2026','them typing');handleReply(t,reply)}catch(e){}busy=false}
+/* 15 Dec: the button tells the helper at once (the normal sync waits until she has finished replying), even if the app is closed straight after */
+async function sitTell(){if(!syncOn())return;
+  for(let i=0;i<2;i++){try{const body=JSON.stringify({history:[],cleared:chatCleared,ledger});
+      const r=await fetch(HELPER+'/chat',{method:'PUT',keepalive:new Blob([body]).size<60000,headers:{'Content-Type':'application/json','X-Code':syncCode},body});if(r.ok)return}catch(e){}
+    if(!i)await new Promise(r=>setTimeout(r,3000))}
+  if(!sit().priv)toast('Couldn\u2019t tell the helper you\u2019re not private. Keep the app open and check your internet.')}
 $('privBtn').onclick=()=>{const z=sit(),now=Date.now();
-  if(z.priv){z.priv=false;z.privAt=now;z.privUntil=0;z.mode='';z.modeAt=0;saveLedger();sitBar();try{act('tool','Tim tapped Not private')}catch(e){}
+  if(z.priv){z.priv=false;z.privAt=now;z.privUntil=0;z.mode='';z.modeAt=0;saveLedger();sitBar();try{act('tool','Tim tapped Not private')}catch(e){}sitTell();
     sitTurn('[The app: Tim just tapped NOT PRIVATE. Someone may be around now. Wrap up any private play in one short, discreet line, stop anything that could be seen or heard, and pick a low-privacy mode with set_mode.]')}
-  else{z.priv=true;z.privAt=now;z.privUntil=now+PRIV_HOURS*3600000;z.lapsed=false;z.mode='';z.modeAt=0;saveLedger();sitBar();try{act('tool','Tim tapped Private')}catch(e){}
+  else{z.priv=true;z.privAt=now;z.privUntil=now+PRIV_HOURS*3600000;z.lapsed=false;z.mode='';z.modeAt=0;saveLedger();sitBar();try{act('tool','Tim tapped Private')}catch(e){}sitTell();
     sitTurn('[The app: Tim just tapped PRIVATE. He\u2019s alone for now (it switches back after '+PRIV_HOURS+' hours unless he renews it). Pick a private mode with set_mode (usually warm-up first), then greet him and start: ask how long he has if you don\u2019t know, and use whatever you\u2019ve been planning.]')}};
 setInterval(sitBar,60000);setTimeout(sitBar,0);
 function sealText(){const z=ledger&&ledger.seal;if(!z)return '';
