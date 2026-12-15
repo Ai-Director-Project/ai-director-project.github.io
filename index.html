@@ -446,6 +446,18 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
     </section>
 
     <section>
+      <details id="dxBox">
+        <summary class="btn" style="list-style:none;display:block">Vesper diagnostics ▾</summary>
+        <div style="margin-top:10px;font-size:14px;line-height:1.45">
+          <p class="empty">Exactly what she was given before each reply. It only looks; it changes nothing about her. Pick a reply, then tap a line to open it. Keeps the last 40 on this device only (photos, keys and codes are left out). Her plans are in here too, so it can spoil surprises.</p>
+          <select id="dxSel" class="btn" style="width:100%;box-sizing:border-box;margin-top:8px" aria-label="Pick a reply"></select>
+          <div class="row" style="margin:8px 0"><button class="btn" id="dxRefresh">Refresh</button><button class="btn" id="dxCopy">Copy report</button><button class="btn warn" id="dxClear">Clear</button></div>
+          <div id="dxBody"></div>
+        </div>
+      </details>
+    </section>
+
+    <section>
       <h3>Name shown at top</h3>
       <input id="nameInput" class="btn" style="width:100%;box-sizing:border-box" maxlength="30">
     </section>
@@ -627,7 +639,9 @@ function useGLM(){return brain!=='grok'&&(/^sk-or-/.test(orKey)||(helperOr&&type
 /* a reply is unusable if empty or garbled (looping sentences, stray Chinese/Cyrillic, runaway length) */
 function aiGarbled(t){t=String(t||'');if(/[\u3000-\u9fff\u0400-\u04ff]/.test(t))return true;if(t.length>3500)return true;const c={};let rep=0;t.split(/[.!?\n]+/).map(x=>x.trim().toLowerCase()).filter(x=>x.length>6).forEach(x=>{c[x]=(c[x]||0)+1;if(c[x]>1)rep++});return rep>=3}
 function aiUsable(j){const m=j&&j.choices&&j.choices[0]&&j.choices[0].message;if(!m)return false;const tc=Array.isArray(m.tool_calls)&&m.tool_calls.length>0;const t=String(m.content||'');if(!t.trim())return tc;return !aiGarbled(t)}
-async function aiChat(url,opts){
+/* diagnostics (15 Dec): aiChat is a thin recorder around the real call, which is aiChat0 and unchanged */
+async function aiChat(url,opts){const c=dxBegin(opts);try{const r=await aiChat0(url,opts);dxEnd(c,r);return r}catch(e){dxEnd(c,null,e);throw e}}
+async function aiChat0(url,opts){
   if(!useGLM())return fetch(url,opts);
   let b;try{b=JSON.parse(opts.body)}catch(e){return fetch(url,opts)}
   const think=b.model===THINK_MODEL||!!b.reasoning_effort;
@@ -1078,6 +1092,113 @@ function grShow(){const g=grData,el=$('grBody');el.innerHTML='';if(!g)return;con
 setTimeout(()=>{const b=$('grBox');if(!b)return;b.addEventListener('toggle',()=>{if(b.open)grLoad()});$('grRefresh').onclick=grLoad;
   $('grRun').onclick=async()=>{$('grRun').disabled=true;$('grBody').textContent='She\u2019s reviewing today\u2026 (up to a minute)';try{await grCall('/growth/review',{});toast('Review done')}catch(e){$('grBody').textContent='The review didn\u2019t finish. Check "What she\u2019s been doing".'}$('grRun').disabled=false};
   $('grAddGo').onclick=async()=>{const v=$('grAdd').value.trim();if(!v)return;try{await grCall('/growth/edit',{addLesson:v});$('grAdd').value='';toast('Lesson added')}catch(e){toast('Couldn\u2019t add it')}}},0);
+/* ===== Vesper diagnostics (15 Dec 2026) =====
+   Read-only. Keeps a copy of what was sent to the AI for the last 40 requests, on this device only (its own database, "vesperdx").
+   D(label,text) returns the text unchanged; it only notes the label. Every function here swallows its own errors, so it can never stop a reply.
+   Request headers are never recorded; keys, codes and photos are stripped before saving. Not covered yet: wake-ups and the nightly review (they run in the helper). */
+var dxP=null,dxMem=[],dxDb=null;
+const DX_KEEP=40;
+/* published context sizes, checked 15 Dec 2026 (OpenRouter for GLM, docs.x.ai for Grok) */
+const DX_CAP=[[/glm-5\.4/i,1048576],[/grok-4\.20/i,1000000],[/grok-4\.7/i,500000]];
+function D(l,t){if(dxP)dxP.push([l,String(t==null?'':t)]);return t}
+function dxStart(extra){try{const last=history[history.length-1];
+  return {id:Date.now()+'-'+Math.random().toString(36).slice(2,6),at:Date.now(),kind:'reply',trig:extra?'(photo or app event)':(last?last.text:''),parts:[],calls:[],tools:[],wait:[],out:[]}}catch(e){return null}}
+function dxParts(dx){dxP=dx?(dx.parts=[]):null}
+function dxFlat(c){if(typeof c==='string')return c;if(!Array.isArray(c))return c==null?'':JSON.stringify(c);
+  return c.map(x=>x.type==='text'?x.text:x.type==='image_url'?'[photo, not stored here]':'['+x.type+']').join('\n')}
+function dxSent(dx,msgs,lean){if(!dx)return;try{dx.sys=msgs[0].content;dx.ref=msgs;dx.n0=msgs.length;dx.lean=!!lean;
+  const O=dx.out,w=t=>dxWords(t)+' words';
+  const old=history.slice(0,-KEEP);if(old.length)O.push(['Older chat: '+old.length+' of '+history.length+' stored messages','She only gets the last '+KEEP+'. These were left out:\n\n'+old.map(m=>(m.hide?'[app] ':m.who==='me'?'Tim: ':'Vesper: ')+String(m.text).slice(0,200)).join('\n')]);
+  const cut=history.slice(-KEEP).filter(m=>m.hide&&/you used your tools:/.test(m.text)&&m.text.length>1500).length;if(cut)O.push(['Shortened: '+cut+' record'+(cut>1?'s':'')+' of her earlier tool use','The app cuts each one to 1,500 characters.']);
+  if(/📷 Photo/.test(history.slice(-KEEP).map(m=>m.text).join(' ')))O.push(['Earlier photos','Only a line saying a photo was sent stays in the chat. She can\u2019t see the picture again unless she looks with view_photo.']);
+  if(lean){Object.keys(PB).filter(k=>!pbOpen.has(k)).forEach(k=>{let x='';try{x=PB[k].x()}catch(e){}O.push(['Playbook not open: '+k+' ('+w(x)+')',x])});
+    const have=new Set(toolsFor(pbOpen).map(t=>t.function.name)),no=TOOLS.map(t=>t.function.name).filter(n=>!have.has(n));if(no.length)O.push(['Tools not offered: '+no.length,no.join(', ')+'\n\nMost come back when she opens the matching playbook.'])}
+  if(compOn()){const s=comp().since,on=notes.filter(n=>(n.d||'')<s);if(on.length)O.push(['Notes from before '+s+': '+on.length,on.map(n=>'- '+n.d+': '+n.t).join('\n')]);
+    if(mem.f.length)O.push(['Old long-term memory: '+mem.f.length+' lines','Replaced by "Your world" and "Your tastes". Kept as a backup, not sent.']);
+    if(adaMem.trim())O.push(['Old profile ('+w(adaMem)+')','Kept as a backup, not sent.'])}
+  const B=(ledger.bank||[]).length;if(B)O.push(['Task files: '+B,'Not sent with a chat reply. She sees them through think_hard, or one at a time with open_task_file.'])}catch(e){}}
+function dxCall(dx,msgs,tools){if(!dx)return null;try{const c={n:msgs.length,tools:tools.map(t=>t.function.name),t0:Date.now()};if(!dx.calls.length)dx.defs=tools;
+  if(!dx.calls.length)dx.tlen=tools.length?JSON.stringify(tools).length:0;dx.calls.push(c);c.dx=dx;return c}catch(e){return null}}
+function dxTool(dx,name,a,out){if(dx)try{dx.tools.push({name,args:JSON.stringify(a),out:String(out)})}catch(e){}}
+/* every AI request passes through these two; background jobs get a record of their own */
+function dxBegin(o){try{if(o.dx){o.dx.asked=JSON.parse(o.body).model;return o.dx}if('dx' in o)return null;
+  const b=JSON.parse(o.body),dx=dxStart();dx.kind=o.dxk||'Background request';dx.trig='';dx.parts=[[dx.kind+': instructions',dxFlat(b.messages[0].content)]];dx.sys=dxFlat(b.messages[0].content);dx.ref=b.messages;dx.n0=b.messages.length;dx.tlen=0;
+  const c={n:b.messages.length,tools:[],t0:Date.now(),asked:b.model,dx,solo:true};dx.calls.push(c);return c}catch(e){return null}}
+function dxEnd(c,r,err){if(!c)return;try{c.ms=Date.now()-c.t0;c.status=r?r.status:0;if(err)c.err=String(err.name||err.message||err);const dx=c.dx;
+  const p=r&&r.ok?r.clone().json().then(j=>{c.model=j.model||c.asked;c.host=j.provider||'';const u=j.usage||{};c.pin=u.prompt_tokens||0;c.pout=u.completion_tokens||0;const ch=j.choices&&j.choices[0];c.fin=ch&&ch.finish_reason||'';if(c.solo)dx.reply=String(ch&&ch.message&&ch.message.content||'')}).catch(()=>{}):Promise.resolve();
+  dx.wait.push(p);if(c.solo)p.then(()=>dxDone(dx,dx.reply||''))}catch(e){}}
+function dxDone(dx,reply,err){if(!dx)return;try{dx.reply=String(reply||'');if(err)dx.err=String(err.msg||err.message||err);Promise.all(dx.wait).then(()=>dxSave(dx)).catch(()=>{})}catch(e){}}
+function dxHide(t){t=String(t);const lc=(store.get('lastCode',null)||{}).code;[apiKey,orKey,syncCode,RELEASE_KEY,lc].forEach(k=>{if(k&&String(k).length>3)t=t.split(String(k)).join('[hidden]')});
+  return t.replace(/\b(?:sk-or-|xai-)[\w-]{6,}/g,'[hidden]').replace(/Bearer\s+[\w.-]{8,}/g,'Bearer [hidden]').replace(/https:\/\/hook\.[\w.]+\/\w+/g,'[hidden address]').replace(/data:image\/[\w+.-]+;base64,[A-Za-z0-9+/=]+/g,'[photo]')}
+function dxSave(dx){try{const pic=(dx.ref||[]).slice(0,dx.n0).some(m=>Array.isArray(m.content)&&m.content.some(x=>x.type==='image_url'));
+  const rec={id:dx.id,at:dx.at,kind:dx.kind,lean:dx.lean,pic,trig:dx.trig,reply:dx.reply||'',err:dx.err||'',sys:dx.sys||'',parts:dx.parts,out:dx.out,tlen:dx.tlen||0,n0:dx.n0||0,
+    msgs:(dx.ref||[]).slice(1).map(m=>({r:m.role,t:dxFlat(m.content)+(m.tool_calls?'\n[asked to use: '+m.tool_calls.map(c=>c.function&&c.function.name+' '+(c.function.arguments||'')).join('; ')+']':'')})),
+    defs:(dx.defs||[]).map(t=>[t.function.name,t.function.description||'',JSON.stringify(t.function.parameters||{})]),tools:dx.tools,
+    calls:dx.calls.map(c=>({n:c.n,k:c.tools.length,ms:c.ms||0,status:c.status||0,err:c.err||'',asked:c.asked||'',model:c.model||'',host:c.host||'',pin:c.pin||0,pout:c.pout||0,fin:c.fin||''}))};
+  const clean1=JSON.parse(JSON.stringify(rec),(k,v)=>typeof v==='string'&&k!=='id'?dxHide(v):v);
+  dxPut(clean1)}catch(e){}}
+function dxOpen(){return new Promise(res=>{if(dxDb)return res(dxDb);try{const r=indexedDB.open('vesperdx',1);r.onupgradeneeded=()=>r.result.createObjectStore('turns',{keyPath:'id'});r.onsuccess=()=>{dxDb=r.result;res(dxDb)};r.onerror=()=>res(null)}catch(e){res(null)}})}
+async function dxPut(x){dxMem.push(x);dxMem=dxMem.slice(-DX_KEEP);const d=await dxOpen();if(!d)return;try{const s=d.transaction('turns','readwrite').objectStore('turns');s.put(x);const q=s.getAllKeys();q.onsuccess=()=>q.result.sort().slice(0,-DX_KEEP).forEach(k=>s.delete(k))}catch(e){}}
+async function dxAll(){const d=await dxOpen();if(!d)return dxMem.slice();return new Promise(res=>{try{const q=d.transaction('turns').objectStore('turns').getAll();q.onsuccess=()=>res(q.result);q.onerror=()=>res(dxMem.slice())}catch(e){res(dxMem.slice())}})}
+function dxWords(t){const m=String(t).trim().match(/\S+/g);return m?m.length:0}
+/* the labelled parts must add up to the text really sent: anything without a label is shown as its own line */
+function dxSplit(x){const L=[];let at=0;const loose=t=>{if(t.trim())L.push(['Not labelled',t])};
+  for(const [l,t] of x.parts){if(!t.trim())continue;const i=x.sys.indexOf(t,at);if(i<0){L.push([l+' (could not be matched to what was sent)',t]);continue}loose(x.sys.slice(at,i));at=i+t.length;
+    if(l!=='Memory'){L.push([l,t]);continue}
+    t.split(/\n\n(?=YOUR WORLD \(|YOUR TASTES \(|YOUR NOTEPAD \(|USING WHAT YOU KNOW:|ABOUT TIM \(|YOUR NOTES \()/).filter(s=>s.trim()).forEach(s=>{const h=/^\s*YOUR WORLD/.test(s)?'Memory: your world':/^\s*YOUR TASTES/.test(s)?'Memory: your tastes':/^\s*YOUR NOTEPAD/.test(s)?'Memory: notepad':/^\s*USING/.test(s)?'Memory: how to use it':/^\s*ABOUT TIM/.test(s)?'Memory: old profile':/^\s*YOUR NOTES/.test(s)?'Memory: old notes and long-term memory':'Memory';L.push([h,s])})}
+  loose(x.sys.slice(at));return L}
+function dxGroup(l){return /^Memory/.test(l)?'Memory':/plan|ledger|Purpose|Booked|Growth|Notebook|Playbook: (growth|notebook)/i.test(l)&&!/instructions/.test(l)?'Goals, plans and lessons':/^(Situation|Time|Cage|Seal|Voice|Breathing|Session|Key moment|Photo coll)/.test(l)?'Right now':/^(Not labelled|.*could not be matched)/.test(l)?'Other':'Instructions'}
+const DX_LOOK=/^(read_playbook|check_status|view_photo|notebook_read|research|open_task_file|think_hard)$/;
+/* turns a record into one plain structure, used by both the screen and Copy report */
+function dxView(x){const S=dxSplit(x),first=x.calls.find(c=>c.pin)||null,hist=x.msgs.slice(0,Math.max(0,x.n0-1));
+  const chars=x.sys.length+x.tlen+hist.reduce((a,m)=>a+m.t.length,0);
+  const real=first&&first.n===x.n0&&!x.pic?first.pin:0,rate=real?real/chars:0.24,tk=n=>Math.round(n*rate);
+  const size=(t,n)=>dxWords(t).toLocaleString()+' words, about '+tk(n===undefined?t.length:n).toLocaleString()+' tokens';
+  const total=real||tk(chars),ok=x.calls.filter(c=>c.model),last=ok[ok.length-1],cap=last&&(DX_CAP.find(c=>c[0].test(last.model))||[])[1];
+  const big=Math.max(total,...x.calls.map(c=>c.pin));
+  const sum=[];sum.push((x.kind==='reply'?'Answered by: ':'Done by: ')+(last?last.model+(last.host?' (hosted by '+last.host+')':''):'nobody'));
+  sum.push('First request: '+(real?'':'about ')+total.toLocaleString()+' tokens'+(real?' (counted by the AI)':x.pic?' (estimate, photo not counted)':' (estimate)'));
+  sum.push(cap?'Room used: '+(Math.round(big/cap*1000)/10)+'% of '+cap.toLocaleString()+' tokens':'Room used: limit not known for this model');
+  if(x.kind==='reply')sum.push('Instructions: '+(x.lean?'lean mode':'full rulebook'));
+  sum.push('Requests: '+x.calls.length+', '+Math.round(x.calls.reduce((a,c)=>a+c.ms,0)/1000)+' seconds in all');
+  const warn=[];if(x.err)warn.push('It failed: '+x.err);if(x.calls.some(c=>c.fin==='length'))warn.push('A reply hit its length limit and was cut off.');
+  x.calls.filter(c=>!c.model).forEach(c=>warn.push('A request to '+c.asked+' got no usable answer ('+(c.err||'code '+c.status)+').'));
+  if(S.some(s=>/^Not labelled|could not be matched/.test(s[0])))warn.push('Some text isn\u2019t labelled; see "Other".');
+  const G=[];['Instructions','Memory','Goals, plans and lessons','Right now','Other'].forEach(g=>{const it=S.filter(s=>dxGroup(s[0])===g);if(it.length)G.push({h:g,n:it.reduce((a,s)=>a+s[1].length,0),t:it.map(s=>s[1]).join('\n'),it:it.map(s=>[s[0],size(s[1]),s[1].trim()])})});
+  if(hist.length)G.push({h:x.kind==='reply'?'Conversation ('+hist.length+' messages)':'What it was asked',n:hist.reduce((a,m)=>a+m.t.length,0),t:hist.map(m=>m.t).join('\n'),it:hist.map((m,i)=>[(i+1)+'. '+(m.r==='user'?(/^(\[sent [^\]]*\] )?\[The (app|page)/.test(m.t)?'App to Vesper':'Tim'):'Vesper')+': '+m.t.replace(/^\[sent [^\]]*\] /,'').slice(0,60),size(m.t),m.t])});
+  if(x.tlen)G.push({h:'Tools she could use ('+(x.calls[0]?x.calls[0].k:0)+')',n:x.tlen,t:x.defs.map(d=>d[1]+d[2]).join(' '),it:x.defs.map(d=>[d[0],size(d[1]+d[2]),d[1]+'\n\n'+d[2]])});
+  G.forEach(g=>g.s=size(g.t,g.n));
+  const kept=[...x.reply.matchAll(/\[NOTE:\s*([^\]]{3,400})\]/gi)].map(m=>m[1]);
+  return {sum,warn,G,out:x.out,look:x.tools.filter(t=>DX_LOOK.test(t.name)),did:x.tools.filter(t=>!DX_LOOK.test(t.name)),kept,
+    calls:x.calls.map((c,i)=>(i+1)+'. asked '+c.asked+', answered by '+(c.model||'nobody')+(c.host?' ('+c.host+')':'')+', '+(c.pin?c.pin.toLocaleString()+' tokens in, '+c.pout.toLocaleString()+' out, ':'')+Math.round(c.ms/100)/10+' s, '+c.k+' tools'+(c.fin?', finished: '+c.fin:''))}}
+const dxT=t=>new Date(t).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'}).toLowerCase();
+function dxName(x){const r=clean(x.reply);return dxT(x.at)+' \u00b7 '+(x.kind==='reply'?(x.err?'FAILED: '+x.err:r&&!/^\[QUIET\]$/i.test(r)?r:'(no message) '+x.tools.map(t=>t.name).join(', ')):'\u2699 '+x.kind).slice(0,70)}
+let dxRecs=[];
+async function dxLoad(){const el=$('dxSel'),was=el.value;dxRecs=(await dxAll()).sort((a,b)=>b.at-a.at);el.innerHTML='';dxRecs.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=dxName(x);el.appendChild(o)});
+  el.hidden=!dxRecs.length;if(dxRecs.some(x=>x.id===was))el.value=was;dxShow()}
+function dxShow(){const el=$('dxBody');el.innerHTML='';const x=dxRecs.find(r=>r.id===$('dxSel').value);if(!x){el.textContent='Nothing recorded yet. Send her a message, then come back and tap Refresh.';return}
+  const add=(p,t,css)=>{const e=document.createElement('div');e.textContent=t;e.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;'+(css||'');p.appendChild(e);return e};
+  const fold=(p,h,s,fill)=>{const d=document.createElement('details');d.style.cssText='margin:6px 0;border:1px solid var(--line);border-radius:10px;padding:8px 10px';const m=document.createElement('summary');m.style.cssText='cursor:pointer;overflow-wrap:anywhere';m.textContent=h;
+    if(s){const q=document.createElement('div');q.style.cssText='opacity:.65;font-size:12px';q.textContent=s;m.appendChild(q)}d.appendChild(m);let done=false;d.addEventListener('toggle',()=>{if(d.open&&!done){done=true;fill(d)}});p.appendChild(d);return d};
+  const head=t=>add(el,t,'font-weight:600;margin:14px 0 4px'),txt=t=>d=>add(d,t,'margin-top:6px;font-size:13px');
+  let v;try{v=dxView(x)}catch(e){el.textContent='Couldn\u2019t read this record.';return}
+  v.sum.forEach(t=>add(el,t));v.warn.forEach(t=>add(el,'\u26a0\ufe0f '+t,'color:#ff6b6b'));
+  head('What she was sent automatically');v.G.forEach(g=>fold(el,g.h,g.s,d=>g.it.forEach(i=>fold(d,i[0],i[1],txt(i[2])))));
+  if(x.kind==='reply'){head('What was left out or shortened');if(!v.out.length)add(el,'Nothing.');v.out.forEach(o=>fold(el,o[0],'',txt(o[1])));
+    head('What she looked up herself');if(!v.look.length)add(el,'Nothing this time.');v.look.forEach(t=>fold(el,t.name,t.args==='{}'?'':t.args,txt(t.out)));
+    head('What she did');if(!v.did.length)add(el,'No actions.');v.did.forEach(t=>fold(el,t.name,t.args==='{}'?'':t.args,txt(t.out)));
+    head('Memory changes');add(el,v.kept.length?'Notes she wrote in this reply:\n- '+v.kept.join('\n- '):'She wrote no notes in this reply.');
+    fold(el,'Recorded in the last 30 days','From the activity log. Tidying, edits you type and syncing aren\u2019t logged yet.',async d=>{const b=add(d,'Loading\u2026','margin-top:6px;font-size:13px');b.textContent=await dxMemLog()})}
+  head('Her raw reply');fold(el,'Show it','Including the hidden tags',txt(x.reply||'(none)'));fold(el,'Each request','',txt(v.calls.join('\n')))}
+async function dxMemLog(){if(!syncOn())return 'Connect this device to the helper first.';try{const r=await fetch(HELPER+'/activity',{headers:{'X-Code':syncCode}});const a=await r.json();
+  const L=a.filter(x=>/^(\(wake-up\) )?(forget_note|remember_forever|change_memory|used_note)\b|^Memory (changed|removed|change)/.test(x.t)).slice(-60).reverse();return L.length?L.map(x=>dxT(x.at)+' \u00b7 '+dxHide(x.t)).join('\n\n'):'Nothing recorded.'}catch(e){return 'Couldn\u2019t load it.'}}
+function dxReport(x){const v=dxView(x),L=['VESPER DIAGNOSTICS','Time: '+new Date(x.at).toLocaleString('en-AU'),'Type: '+x.kind,...v.sum,...v.warn.map(w=>'WARNING: '+w),'','HER RAW REPLY:',x.reply||'(none)'];
+  L.push('','===== SENT AUTOMATICALLY =====');v.G.forEach(g=>{L.push('','##### '+g.h+' ['+g.s+']');g.it.forEach(i=>L.push('','--- '+i[0]+' ['+i[1]+']',i[2]))});
+  L.push('','===== LEFT OUT OR SHORTENED =====',...(v.out.length?v.out.map(o=>'- '+o[0]):['Nothing']));
+  const T=t=>'- '+t.name+' '+t.args+'\n  result: '+t.out;L.push('','===== LOOKED UP HERSELF =====',...(v.look.length?v.look.map(T):['Nothing']),'','===== DID =====',...(v.did.length?v.did.map(T):['Nothing']),'','===== REQUESTS =====',...v.calls);return L.join('\n')}
+setTimeout(()=>{const b=$('dxBox');if(!b)return;b.addEventListener('toggle',e=>{if(e.target===b&&b.open)dxLoad()});$('dxRefresh').onclick=dxLoad;$('dxSel').onchange=dxShow;
+  $('dxCopy').onclick=async()=>{const x=dxRecs.find(r=>r.id===$('dxSel').value);if(!x){toast('Nothing to copy yet');return}try{await navigator.clipboard.writeText(dxReport(x));toast('Copied. Paste it to Claude or ChatGPT.')}catch(e){toast('Couldn\u2019t copy')}};
+  $('dxClear').onclick=async()=>{if(!confirm('Clear the diagnostic records on this device? Vesper isn\u2019t affected.'))return;dxMem=[];const d=await dxOpen();const go=()=>dxLoad();if(!d)return go();const t=d.transaction('turns','readwrite');t.objectStore('turns').clear();t.oncomplete=go}},0);
 let actData=[];
 async function actLoad(){const el=$('actList');if(!syncOn()){el.textContent='Connect this device to the helper first.';return}
   el.textContent='Loading…';await actFlush();
@@ -1152,7 +1273,7 @@ const NET_RULES="You are the memory keeper for Vesper, an AI companion who talks
 function memNumbered(){return mem.f.length?mem.f.map((x,i)=>i+' ['+x.s+'] '+x.t).join('\n'):'(empty)'}
 let netBusy=false;
 async function netCall(sys,user){
-  const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
+  const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',dxk:'Memory keeper',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
     body:JSON.stringify({model:MODEL,temperature:0.2,max_tokens:2500,messages:[{role:'system',content:sys},{role:'user',content:user}]})});
   if(!r.ok)throw new Error('net '+r.status);
   const j=await r.json();const c=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
@@ -1195,7 +1316,7 @@ async function tidyAll(){if(!apiKey){toast('Add your Grok key in ☰ first');ret
   netBusy=true;toast('Tidying her memory… this can take a minute');const before=mem.f.length;store.set('memBackup',JSON.parse(JSON.stringify(mem)));const day=new Date().toLocaleDateString('en-CA');
   for(const sec of MEM_SECTIONS){const L=mem.f.filter(x=>x.s===sec);if(L.length<2)continue;
     const sys=sec===MUST?"You clean the 'Must always respect' section of an AI mistress's memory about Tim. KEEP only real-life limits and physical safety rules (who is around and when he can be private, safe-word and restraint/pain safety, things he can't do or doesn't have). REMOVE: anything describing the AI's own refusals, moods, personality or ways of arguing (e.g. 'Vesper will not...', 'she must stay independent', 'she refuses until...'), anything stopping her from giving tasks, rewards or punishments, anything about how the app works (timestamps, tools), and anything out of date. Merge duplicates into one clear line. Reply ONLY with JSON: {\"lines\":[\"...\"]}":"You tidy one section of an AI companion's long-term memory about Tim. Merge duplicates and near-duplicates into single richer lines, drop anything trivial, one-off or out of date, drop anything about how the app works, and keep every distinct lasting detail. Reply ONLY with JSON: {\"lines\":[\"...\"]}";
-    try{const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:MODEL,temperature:0.2,max_tokens:8000,messages:[{role:'system',content:sys},{role:'user',content:sec+':\n'+L.map(x=>'- '+x.t).join('\n')}]})});
+    try{const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',dxk:'Memory tidy',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:MODEL,temperature:0.2,max_tokens:8000,messages:[{role:'system',content:sys},{role:'user',content:sec+':\n'+L.map(x=>'- '+x.t).join('\n')}]})});
       if(!r.ok)continue;const j=await r.json();const c=String(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||'');const o=JSON.parse(c.slice(c.indexOf('{'),c.lastIndexOf('}')+1));
       if(Array.isArray(o.lines)&&(o.lines.length||sec===MUST)){L.forEach(x=>forget(x.t));mem.f=mem.f.filter(x=>x.s!==sec).concat(o.lines.map(t=>String(t).trim()).filter(t=>t.length>2).map(t=>{t=t.slice(0,400);unforget(t);return {s:sec,t,d:day}}))}}catch(e){}}
   saveMem();netBusy=false;$('memUndo').hidden=false;toast('Tidied: '+before+' lines down to '+mem.f.length+'. Tap Undo tidy if you don’t like it.')}
@@ -1321,12 +1442,12 @@ function pbAuto(extra){const last=(history.filter(m=>m.who==='me'&&!m.hide).slic
   if(/what.?s new|what.?s changed|claude (has |just )?(changed|added|built)|update/.test(tx))on.add('news');
   const now=Date.now();Object.keys(pbUsed).forEach(k=>{if(now-pbUsed[k]<20*60000)on.add(k)});
   on.forEach(k=>pbUsed[k]=now);store.set('pbUsed',pbUsed);return on}
-function pbText(on){return [...on].filter(k=>PB[k]).map(k=>'\n\n'+PB[k].x()).join('')}
+function pbText(on){return [...on].filter(k=>PB[k]).map(k=>D('Playbook: '+k,'\n\n'+PB[k].x())).join('')}
 function toolsFor(on){if(!leanMode)return TOOLS;const hide=new Set(compOn()?['change_memory']:[]);Object.keys(PB_TOOLS).forEach(k=>{if(!on.has(k))PB_TOOLS[k].forEach(n=>hide.add(n))});
   return TOOLS.filter(t=>!hide.has(t.function.name)).concat([READ_PB_TOOL])}
 const READ_PB_TOOL={type:'function',function:{name:'read_playbook',description:'Open one of your playbooks (tasks, toys, photos, box, memory, notebook, growth, news) to get the detailed how-to before you act or answer about it. Its tools become available too.',parameters:{type:'object',properties:{name:{type:'string',enum:Object.keys(PB)}},required:['name']}}};
 function sessSplit(){const t=sessPrompt(),i=t.indexOf('Toy control:');return i<0?[t,'']:[t.slice(0,i).trimEnd(),'\n\n'+t.slice(i)]}
-function leanSys(){return (persona||DEFAULT_PERSONA)+'\n\n'+purpose+'\n\n'+CORE_LEAN+PLAY_LEAN+EXAMPLES+memPrompt()+sessSplit()[0]}
+function leanSys(){return D('Character',persona||DEFAULT_PERSONA)+'\n\n'+D('Purpose (her goal)',purpose)+'\n\n'+D('Core rules',CORE_LEAN)+D('How she plays',PLAY_LEAN)+D('Example conversations',EXAMPLES)+D('Memory',memPrompt())+D('Session and play list',sessSplit()[0])}
 /* what helper wake-ups get (app closed): the core plus the tasks and photos playbooks */
 function wakeSys(){return leanSys()+sitText()+'\n\n'+PB.tasks.x()+'\n\n'+PB.photos.x()}
 
@@ -1387,7 +1508,7 @@ async function thinkHard(q){
   const recent=history.filter(m=>!m.hide).slice(-16).map(m=>(m.who==='me'?'TIM':'VESPER')+(m.at?' ['+stamp(m.at)+']':'')+': '+m.text).join('\n');
   const sys="You are the private planning mind of Vesper, Tim's demanding, flirty mistress in his adult chat app. Think carefully and concretely. Answer Vesper's question with a plan she can use straight away: specific tasks with exact times, deadlines, how each is checked (photo, timed reply, his word) and what tools to use (set_task, photo_check, wake_later, toy, timers). Respect everything in his memory under MUST ALWAYS RESPECT, his privacy right now, and the rules below. Be bold, vivid and varied, never lazy, vague or generic, never just mental tasks with no check. Start from his task bank, his favourites and what he is into; remix and escalate them, and invent fresh twists he has never had. When asked for tasks, give 3 options of different flavour (one teasing, one bold, one wildcard), each fully specified with numbered steps (4 to 10): what he does, for how long, and what Vesper asks him after that step. Reply in short plain notes, not in character."+memPrompt()+playPrompt()+CORE+TASK_LIBRARY+trainText()+bankText()+planText()+ledgerText()+growthTxt+notebookTxt+nowText();
   const body=m=>JSON.stringify({model:m,max_tokens:6000,reasoning_effort:'high',messages:[{role:'system',content:sys},{role:'user',content:'Recent chat:\n'+recent+'\n\nVesper asks: '+q}]});
-  try{let r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:body(THINK_MODEL)});
+  try{let r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',dxk:'Deep planning (think_hard)',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:body(THINK_MODEL)});
     if(!r.ok)return 'Thinking failed ('+r.status+'). Decide yourself, carefully.';
     const d=await r.json();return String(d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content||'No answer.').slice(0,3000)}
   catch(e){return 'Thinking failed (no connection). Decide yourself, carefully.'}}
@@ -1575,19 +1696,21 @@ async function runTool(name,a){
   if(name==='release_key_box'){const before=(store.get('lastCode',null)||{}).at||0;await runRelease();const lc=store.get('lastCode',null);
     return lc&&lc.at>before?'Done: Tim has been shown a one-time key box code (you never see it).':'The release did NOT work (or was already done in the last 2 minutes). No new code was given.'}
   return 'Unknown tool.'}
-async function askGrok(extra,fast){
+async function askGrok(extra,fast){const dx=dxStart(extra);
+  try{const r=await askGrok0(extra,fast,dx);dxDone(dx,r);return r}catch(e){dxDone(dx,'',e);throw e}finally{dxP=null}}
+async function askGrok0(extra,fast,dx){
   const tr=store.get('train',false);const km=tr?null:keyMoment();
-  const msgs=[{role:'system',content:(tr?TRAIN_RULES+'\n\n(Her normal character, for reference only while training:)\n':'')+(persona||DEFAULT_PERSONA)+(tr?'':CORE+EXAMPLES)+memPrompt()+collPrompt()+sessPrompt()+(tr?TRAIN_RULES:'')}].concat(history.slice(-KEEP).map(m=>({role:m.who==='me'?'user':'assistant',content:(m.who==='me'&&m.at?'[sent '+stamp(m.at)+'] ':'')+m.text})));
+  dxParts(dx);const msgs=[{role:'system',content:(tr?D('Training mode rules',TRAIN_RULES)+'\n\n(Her normal character, for reference only while training:)\n':'')+D('Character',persona||DEFAULT_PERSONA)+(tr?'':D('Full rulebook (purpose, rules, how she plays)',CORE)+D('Example conversations',EXAMPLES))+D('Memory',memPrompt())+D('Photo collection',collPrompt())+D('Session, toys and play list',sessPrompt())+(tr?D('Training mode rules (repeated)',TRAIN_RULES):'')}].concat(history.slice(-KEEP).map(m=>({role:m.who==='me'?'user':'assistant',content:(m.who==='me'&&m.at?'[sent '+stamp(m.at)+'] ':'')+m.text})));
   const lean=leanMode&&!tr;
-  if(lean){pbOpen=pbAuto(extra);msgs[0].content=leanSys()+pbText(pbOpen);upSys(wakeSys())}
+  if(lean){pbOpen=pbAuto(extra);dxParts(dx);msgs[0].content=leanSys()+pbText(pbOpen);dxP=null;upSys(wakeSys());dxP=dx&&dx.parts}
   else if(!tr)upSys(msgs[0].content);
-  if(lean)msgs[0].content+=sitText()+planText()+ledgerText()+nowText()+voiceText()+bkText(km)+chatKeyText(km)+'\n'+cageText()+sealText();
-  else msgs[0].content+=(tr?'':sitText()+trainText()+planText()+ledgerText()+growthTxt+notebookTxt+newsTxt)+nowText()+voiceText()+(tr?'':bkText(km)+chatKeyText(km))+'\n'+cageText()+bmText()+sealText();
-  if(extra)msgs.push(extra);
+  if(lean)msgs[0].content+=D('Situation board',sitText())+D('Her current plan',planText())+D('Tasks and permissions (ledger)',ledgerText())+D('Time and gaps',nowText())+D('Voice',voiceText())+D('Booked session',bkText(km))+D('Key moment',chatKeyText(km))+'\n'+D('Cage record',cageText())+D('Seal',sealText());
+  else msgs[0].content+=(tr?'':D('Situation board',sitText())+D('Training levels',trainText())+D('Her current plan',planText())+D('Tasks and permissions (ledger)',ledgerText())+D('Growth: goal, experiment, lessons learned',growthTxt)+D('Notebook index',notebookTxt)+D('What\u2019s new',newsTxt))+D('Time and gaps',nowText())+D('Voice',voiceText())+(tr?'':D('Booked session',bkText(km))+D('Key moment',chatKeyText(km)))+'\n'+D('Cage record',cageText())+D('Breathing monitor',bmText())+D('Seal',sealText());
+  dxP=null;if(extra)msgs.push(extra);dxSent(dx,msgs,lean);
   let useTools=true;
   /* key moment in a booked session: the reasoning model writes this reply */
   if(km&&km.key){fast=false;const ty=chat.querySelector('.msg.typing');if(ty)ty.textContent='thinking it through\u2026'}
-  const call=async model=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),110000);try{return await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model,messages:msgs,max_tokens:model===THINK_MODEL?8000:600,...(model===THINK_MODEL?{reasoning_effort:km&&km.key?'medium':'low'}:{}),...(useTools?{tools:lean?toolsFor(pbOpen):TOOLS,tool_choice:'auto'}:{})})})}catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
+  const call=async model=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),110000);try{return await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',dx:dxCall(dx,msgs,useTools?(lean?toolsFor(pbOpen):TOOLS):[]),signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model,messages:msgs,max_tokens:model===THINK_MODEL?8000:600,...(model===THINK_MODEL?{reasoning_effort:km&&km.key?'medium':'low'}:{}),...(useTools?{tools:lean?toolsFor(pbOpen):TOOLS,tool_choice:'auto'}:{})})})}catch(e){return {ok:false,status:0}}finally{clearTimeout(tm)}};
   const once=async()=>{if(fast===undefined)fast=true;
     let r=await call(fast?MODEL:THINK_MODEL);if(!r.ok&&r.status!==401)r=await call(fast?THINK_MODEL:MODEL);
     if(r.status===400&&useTools){useTools=false;r=await call(fast?MODEL:THINK_MODEL)}
@@ -1613,7 +1736,7 @@ async function askGrok(extra,fast){
       const name=c.function&&c.function.name;let out;
       try{out=await runTool(name,a)}catch(e){out='That didn’t work (app error).'}
       done.push(name+(Object.keys(a).length?' '+JSON.stringify(a):'')+' → '+out);
-      act(/didn.t work|couldn.t|failed|error|not run/i.test(String(out))?'tool-fail':'tool',name+(Object.keys(a).length?' '+JSON.stringify(a).slice(0,250):'')+' → '+String(out).slice(0,300));
+      dxTool(dx,name,a,out);act(/didn.t work|couldn.t|failed|error|not run/i.test(String(out))?'tool-fail':'tool',name+(Object.keys(a).length?' '+JSON.stringify(a).slice(0,250):'')+' → '+String(out).slice(0,300));
       msgs.push({role:'tool',tool_call_id:c.id,content:String(out)})}
     if(toolPics.length){msgs.push({role:'user',content:[{type:'text',text:'[The app: the photo(s) you asked to look at. Tim does not see this message.]'}].concat(...toolPics.map(p=>[{type:'text',text:'Photo #'+p.n+(p.cap?' "'+p.cap+'"':'')+(p.at?', taken '+stamp(p.at):'')+':'},{type:'image_url',image_url:{url:p.data,detail:'high'}}]))});toolPics=[]}
     if(!useTools)break}
@@ -1828,7 +1951,7 @@ function bkBlocksEnd(km,reply){const b=bkActive();return !!(b&&b.status==='runni
 /* closure lessons: if the closing reply saved none, the app pulls 1-2 from the session itself */
 async function bkLessons(b){if(!apiKey)return;try{
   const conv=history.filter(m=>!m.hide&&m.at>=b.start-60000).slice(-40).map(m=>(m.who==='me'?'Tim: ':'Vesper: ')+clean(m.text)).join('\n');
-  const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:THINK_MODEL,max_tokens:1500,reasoning_effort:'low',messages:[{role:'system',content:'From this finished session between Vesper and Tim, write 1 or 2 short, specific lessons for next time (what worked, what to drop, what he asked for). One per line, no numbering, each under 25 words.'},{role:'user',content:conv}]})});
+  const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',dxk:'Session lessons',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:THINK_MODEL,max_tokens:1500,reasoning_effort:'low',messages:[{role:'system',content:'From this finished session between Vesper and Tim, write 1 or 2 short, specific lessons for next time (what worked, what to drop, what he asked for). One per line, no numbering, each under 25 words.'},{role:'user',content:conv}]})});
   if(!r.ok)return;const d=await r.json();const L=String(d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content||'').split('\n').map(x=>x.replace(/^[-*\d.)\s]+/,'').trim()).filter(x=>x.length>8).slice(0,2);
   if(L.length)saveNotes(L.map(x=>'[NOTE: session lesson: '+x.replace(/[\[\]]/g,'')+']').join(' '))}catch(e){}}
 /* two-pass planning on the reasoning model, once per booking */
@@ -1837,7 +1960,7 @@ function tidyPlan(j){if(!j||!Array.isArray(j.phases))return null;const S=x=>Stri
   const phases=j.phases.slice(0,7).map(p=>({name:S(p.name).slice(0,60)||'Phase',minutes:Math.max(1,Math.min(180,Math.round(+p.minutes||5))),goal:S(p.goal).slice(0,240),steps:(Array.isArray(p.steps)?p.steps:[]).map(S).filter(Boolean).slice(0,6).map(x=>x.slice(0,260)),fallback:S(p.fallback).slice(0,260)})).filter(p=>p.steps.length||p.goal);
   if(phases.length<2)return null;return {title:S(j.title).slice(0,80)||'Session',goal:S(j.goal).slice(0,300),finish:(Array.isArray(j.finish)?j.finish:[]).map(S).filter(Boolean).slice(0,6),phases}}
 async function thinkJSON(sys,user){const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),240000);
-  try{const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:THINK_MODEL,max_tokens:8000,reasoning_effort:'high',messages:[{role:'system',content:sys},{role:'user',content:user}]})});
+  try{const r=await aiChat('https://api.x.ai/v1/chat/completions',{method:'POST',dxk:'Session planner',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},body:JSON.stringify({model:THINK_MODEL,max_tokens:8000,reasoning_effort:'high',messages:[{role:'system',content:sys},{role:'user',content:user}]})});
     if(!r.ok)return null;const d=await r.json();return d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content||null}catch(e){return null}finally{clearTimeout(tm)}}
 async function bkPlan(){const b=bkActive();if(!b||b.plan||b.planning||!apiKey)return;b.planning=true;b.planTries=(b.planTries||0)+1;saveLedger();bkBadge();
   const id=b.id,len=Math.round((b.end-b.start)/60000);
