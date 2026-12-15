@@ -59,6 +59,22 @@ export async function dueWake(env) {
   await logAct(env, [{ k: "wake", t: "Woke up (" + ((cnt.day === today ? cnt.n : 0) + 1) + " of " + MAX_PER_DAY + " today)" + (w.note ? ": \"" + w.note + "\"" : "") }].concat(log));
 }
 
+// The stored instructions hold the situation board as it was when the app last chatted, so it can be hours old.
+// Rebuild it at wake time from the shared ledger: Private only counts until its own end time; anything missing means Not private.
+// (Wording and mode lists mirror sitText() in index.html.)
+const MODES_LOW = ["study partner", "teasing", "daring", "planning together"], MODES_PRIV = ["warm-up", "in charge", "ruthless", "aftercare"];
+const BOARD = /\n\nSITUATION BOARD \(set by[\s\S]*?\n- Modes for this situation: [^\n]*/g;
+export function freshBoard(text, sit, now = Date.now()) {
+  const z = sit || {}, priv = z.priv === true && +z.privUntil > now, modes = priv ? MODES_PRIV : MODES_LOW;
+  const mode = modes.includes(z.mode) && +z.modeUntil > now ? z.mode : "";
+  const b = "\n\nSITUATION BOARD (set by Tim\u2019s button, checked just now; this is the truth, don\u2019t guess, and it beats anything older in the chat):\n- Privacy: " +
+    (priv ? "PRIVATE until " + stamp(+z.privUntil) + " (he tapped Private)."
+      : "NOT PRIVATE. Family may be around: AROUND THE HOUSE mode only (in his head, under his clothes, on his phone, behind a locked bathroom door).") +
+    "\n- Your mode: " + (mode ? mode.toUpperCase() + ", until " + stamp(+z.modeUntil) + "." : "none set. Choose one of the modes below for this message.") +
+    "\n- Modes for this situation: " + modes.join(", ") + ".";
+  return text.replace(BOARD, "") + b;
+}
+
 async function runWake(env, w, log = []) {
   const key = await env.STORE.get("xai_key");
   const hasOr = !!(await env.STORE.get("or_key"));
@@ -69,7 +85,7 @@ async function runWake(env, w, log = []) {
   const hist = (chat.history || []).slice(-20);
   const mine = hist.filter(m => m.who === "me" && !m.hide && m.at);
   const last = mine[mine.length - 1];
-  let system = sys.text;
+  let system = freshBoard(sys.text, chat.ledger && chat.ledger.sit, now);
   system += chat.plan && chat.plan.text ? "\n\nYOUR CURRENT PLAN (written by you, " + stamp(chat.plan.at) + "):\n" + chat.plan.text : "\n\nYOUR CURRENT PLAN: none yet.";
   system += "\n\nRIGHT NOW it is " + stamp(now) + " (Tim’s local time)." + (last ? " Tim last wrote " + fmtMins((now - last.at) / 60000) + " ago." : "");
   if (chat.ledger && Array.isArray(chat.ledger.tasks)) {
@@ -82,7 +98,7 @@ async function runWake(env, w, log = []) {
   system += nbText(await getNb(env));
   system += newsText();
   const msgs = [{ role: "system", content: system }].concat(hist.map(m => ({ role: m.who === "me" ? "user" : "assistant", content: (m.who === "me" && m.at ? "[sent " + stamp(m.at) + "] " : "") + m.text })));
-  msgs.push({ role: "user", content: "[The app: your self wake-up" + (w.note ? " (\"" + w.note + "\")" : "") + " has come round. The app is CLOSED and Tim is not looking at it; this is you reaching out on your own. Look at your plan, the time and where things were left, then decide. You can: write him one short message (he gets a discreet notification and reads it when he opens the app); add [PHOTO 0 front] or [PHOTO 0 back] for a photo check right now (or a number of minutes ahead); add [WAKE 90] or [WAKE 60-180] to set your next wake-up in minutes (a range picks a random moment); You can't use toys or the key box from here. Remember he may not be alone: keep it discreet unless he has said he's private. If there's nothing worth saying, reply with just [QUIET] (you can still add a [WAKE ...]).\nThis is also your own thinking time. Before you decide, you can use your tools: research something new (at most 1 this wake-up, " + WAKE_RESEARCH_PER_DAY + " a day across wake-ups), develop ideas or plans in your notebook, update your plan with set_plan, and save good task ideas with save_task_idea. Use them when they help you find new experiences for him and learn what excites him; you don't have to use any. Then finish with your message (or [QUIET]) and your next [WAKE ...].]" });
+  msgs.push({ role: "user", content: "[The app: your self wake-up" + (w.note ? " (\"" + w.note + "\")" : "") + " has come round. The app is CLOSED and Tim is not looking at it; this is you reaching out on your own. Look at your plan, the time and where things were left, then decide. You can: write him one short message (he gets a discreet notification and reads it when he opens the app); add [PHOTO 0 front] or [PHOTO 0 back] for a photo check right now (or a number of minutes ahead); add [WAKE 90] or [WAKE 60-180] to set your next wake-up in minutes (a range picks a random moment); You can't use toys or the key box from here. Remember he may not be alone: keep it discreet unless the SITUATION BOARD says PRIVATE. If there's nothing worth saying, reply with just [QUIET] (you can still add a [WAKE ...]).\nThis is also your own thinking time. Before you decide, you can use your tools: research something new (at most 1 this wake-up, " + WAKE_RESEARCH_PER_DAY + " a day across wake-ups), develop ideas or plans in your notebook, update your plan with set_plan, and save good task ideas with save_task_idea. Use them when they help you find new experiences for him and learn what excites him; you don't have to use any. Then finish with your message (or [QUIET]) and your next [WAKE ...].]" });
 
   const tools = NB_TOOLS.concat(WAKE_TOOLS);
   const call = async (withTools) => {
