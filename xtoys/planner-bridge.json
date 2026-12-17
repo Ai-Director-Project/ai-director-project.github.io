@@ -668,5 +668,11 @@
    "value": 900
   }
  ],
+ "controlPresets": [],
+ "media": {
+  "patterns": {},
+  "audio": {},
+  "voices": {}
+ },
  "customFunctions": ""
 }
