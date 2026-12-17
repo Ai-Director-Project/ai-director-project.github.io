@@ -1,0 +1,672 @@
+{
+ "initialActions": [
+  {
+   "type": "updateVariable",
+   "variable": "aLevel",
+   "value": "0"
+  },
+  {
+   "type": "updateVariable",
+   "variable": "bLevel",
+   "value": "0"
+  },
+  {
+   "type": "updateVariable",
+   "variable": "curRamp",
+   "value": "0"
+  },
+  {
+   "type": "updateVariable",
+   "variable": "zapCh",
+   "value": "a"
+  },
+  {
+   "type": "updateVariable",
+   "variable": "zapLevel",
+   "value": "0"
+  },
+  {
+   "type": "updateVariable",
+   "variable": "zapSecs",
+   "value": "0"
+  },
+  {
+   "type": "updateComponent",
+   "channel": "part-estim-a",
+   "action": "setMode",
+   "mode": "standard"
+  },
+  {
+   "type": "updateComponent",
+   "channel": "part-estim-b",
+   "action": "setMode",
+   "mode": "standard"
+  },
+  {
+   "type": "updateComponent",
+   "channel": "part-estim-a",
+   "action": "setVolume",
+   "percentVolume": "0",
+   "rampTime": 0
+  },
+  {
+   "type": "updateComponent",
+   "channel": "part-estim-b",
+   "action": "setVolume",
+   "percentVolume": "0",
+   "rampTime": 0
+  },
+  {
+   "type": "updateComponent",
+   "channel": "generic-1-a",
+   "action": "setVolume",
+   "percentVolume": "0",
+   "rampTime": 0
+  },
+  {
+   "type": "updateComponent",
+   "channel": "generic-1-b",
+   "action": "setVolume",
+   "percentVolume": "0",
+   "rampTime": 0
+  },
+  {
+   "type": "updateComponent",
+   "channel": "part-estim-a",
+   "action": "setShock2",
+   "percentVolume": "0",
+   "time": "0",
+   "shock": false
+  },
+  {
+   "type": "updateComponent",
+   "channel": "part-estim-b",
+   "action": "setShock2",
+   "percentVolume": "0",
+   "time": "0",
+   "shock": false
+  },
+  {
+   "type": "updateScript",
+   "action": "setText",
+   "text": "Planner bridge: waiting"
+  }
+ ],
+ "finalActions": [
+  {
+   "type": "updateComponent",
+   "channel": "part-estim-a",
+   "action": "setVolume",
+   "percentVolume": "0",
+   "rampTime": 0
+  },
+  {
+   "type": "updateComponent",
+   "channel": "part-estim-b",
+   "action": "setVolume",
+   "percentVolume": "0",
+   "rampTime": 0
+  },
+  {
+   "type": "updateComponent",
+   "channel": "generic-1-a",
+   "action": "setVolume",
+   "percentVolume": "0",
+   "rampTime": 0
+  },
+  {
+   "type": "updateComponent",
+   "channel": "generic-1-b",
+   "action": "setVolume",
+   "percentVolume": "0",
+   "rampTime": 0
+  },
+  {
+   "type": "updateComponent",
+   "channel": "part-estim-a",
+   "action": "setShock2",
+   "percentVolume": "0",
+   "time": "0",
+   "shock": false
+  },
+  {
+   "type": "updateComponent",
+   "channel": "part-estim-b",
+   "action": "setShock2",
+   "percentVolume": "0",
+   "time": "0",
+   "shock": false
+  }
+ ],
+ "globalTriggers": [
+  {
+   "type": "componentState",
+   "channel": "webhook-a",
+   "action": "set",
+   "actions": [
+    {
+     "type": "updateVariable",
+     "variable": "aLevel",
+     "value": "max(0, min(100, {trigger-a}))"
+    },
+    {
+     "type": "updateVariable",
+     "variable": "bLevel",
+     "value": "max(0, min(100, {trigger-b}))"
+    },
+    {
+     "type": "updateVariable",
+     "variable": "curRamp",
+     "value": "max({rampTime}, min(30, {trigger-ramp}))"
+    },
+    {
+     "type": "updateJob",
+     "job": "Apply",
+     "action": "start",
+     "restart": true
+    },
+    {
+     "type": "updateJob",
+     "job": "Watchdog",
+     "action": "start",
+     "restart": true,
+     "requiredExpression": "{idleTimeout} > 0"
+    },
+    {
+     "type": "updateScript",
+     "action": "setText",
+     "text": "Planner bridge: A {aLevel}% B {bLevel}% of your limits"
+    }
+   ],
+   "requiredExpression": "{locked} == \"off\""
+  },
+  {
+   "type": "componentState",
+   "channel": "webhook-a",
+   "action": "zap",
+   "actions": [
+    {
+     "type": "updateVariable",
+     "variable": "zapCh",
+     "value": "{trigger-ch}"
+    },
+    {
+     "type": "updateVariable",
+     "variable": "zapLevel",
+     "value": "max(0, min(100, {trigger-level}))"
+    },
+    {
+     "type": "updateVariable",
+     "variable": "zapSecs",
+     "value": "max(0.2, min({zapSecsMax}, {trigger-secs}))"
+    },
+    {
+     "type": "updateJob",
+     "job": "Zap",
+     "action": "start",
+     "restart": true
+    },
+    {
+     "type": "updateJob",
+     "job": "Watchdog",
+     "action": "start",
+     "restart": true,
+     "requiredExpression": "{idleTimeout} > 0"
+    }
+   ],
+   "requiredExpression": "{locked} == \"off\""
+  },
+  {
+   "type": "componentState",
+   "channel": "webhook-a",
+   "action": "stop",
+   "actions": [
+    {
+     "type": "updateJob",
+     "job": "StopAll",
+     "action": "start",
+     "restart": true
+    }
+   ]
+  },
+  {
+   "type": "componentState",
+   "channel": "webhook-a",
+   "action": "voidlock",
+   "actions": [
+    {
+     "type": "updateVariable",
+     "variable": "locked",
+     "value": "on"
+    },
+    {
+     "type": "updateJob",
+     "job": "StopAll",
+     "action": "start",
+     "restart": true
+    },
+    {
+     "type": "updateScript",
+     "action": "setText",
+     "text": "Planner bridge: VOIDLOCK. Everything stopped and locked."
+    }
+   ]
+  },
+  {
+   "type": "componentState",
+   "channel": "webhook-a",
+   "action": "unlock",
+   "actions": [
+    {
+     "type": "updateVariable",
+     "variable": "locked",
+     "value": "off"
+    },
+    {
+     "type": "updateScript",
+     "action": "setText",
+     "text": "Planner bridge: unlocked"
+    }
+   ]
+  },
+  {
+   "type": "componentState",
+   "channel": "webhook-a",
+   "action": "ping",
+   "actions": [
+    {
+     "type": "updateScript",
+     "action": "setText",
+     "text": "Planner bridge: connected"
+    }
+   ]
+  },
+  {
+   "type": "variableChange",
+   "variable": "paused",
+   "valueChange": null,
+   "actions": [
+    {
+     "type": "updateVariable",
+     "variable": "curRamp",
+     "value": "0"
+    },
+    {
+     "type": "updateJob",
+     "job": "Apply",
+     "action": "start",
+     "restart": true
+    }
+   ]
+  },
+  {
+   "type": "variableChange",
+   "variable": "locked",
+   "valueChange": null,
+   "actions": [
+    {
+     "type": "updateVariable",
+     "variable": "curRamp",
+     "value": "0"
+    },
+    {
+     "type": "updateJob",
+     "job": "Apply",
+     "action": "start",
+     "restart": true
+    }
+   ]
+  },
+  {
+   "type": "variableChange",
+   "variable": "aMax",
+   "valueChange": null,
+   "actions": [
+    {
+     "type": "updateVariable",
+     "variable": "curRamp",
+     "value": "0"
+    },
+    {
+     "type": "updateJob",
+     "job": "Apply",
+     "action": "start",
+     "restart": true
+    }
+   ]
+  },
+  {
+   "type": "variableChange",
+   "variable": "bMax",
+   "valueChange": null,
+   "actions": [
+    {
+     "type": "updateVariable",
+     "variable": "curRamp",
+     "value": "0"
+    },
+    {
+     "type": "updateJob",
+     "job": "Apply",
+     "action": "start",
+     "restart": true
+    }
+   ]
+  }
+ ],
+ "jobs": {
+  "Apply": {
+   "steps": {
+    "START": {
+     "actions": [
+      {
+       "type": "updateComponent",
+       "channel": "part-estim-a",
+       "action": "setVolume",
+       "percentVolume": "({paused} == \"on\" or {locked} == \"on\") ? 0 : min(100, {aLevel}) * {aMax} / 100",
+       "rampTime": "{curRamp}"
+      },
+      {
+       "type": "updateComponent",
+       "channel": "part-estim-b",
+       "action": "setVolume",
+       "percentVolume": "({paused} == \"on\" or {locked} == \"on\") ? 0 : min(100, {bLevel}) * {bMax} / 100",
+       "rampTime": "{curRamp}"
+      },
+      {
+       "type": "updateComponent",
+       "channel": "generic-1-a",
+       "action": "setVolume",
+       "percentVolume": "({paused} == \"on\" or {locked} == \"on\") ? 0 : min(100, {aLevel}) * {aMax} / 100",
+       "rampTime": "{curRamp}"
+      },
+      {
+       "type": "updateComponent",
+       "channel": "generic-1-b",
+       "action": "setVolume",
+       "percentVolume": "({paused} == \"on\" or {locked} == \"on\") ? 0 : min(100, {bLevel}) * {bMax} / 100",
+       "rampTime": "{curRamp}"
+      }
+     ],
+     "triggers": []
+    }
+   }
+  },
+  "StopAll": {
+   "steps": {
+    "START": {
+     "actions": [
+      {
+       "type": "updateVariable",
+       "variable": "aLevel",
+       "value": "0"
+      },
+      {
+       "type": "updateVariable",
+       "variable": "bLevel",
+       "value": "0"
+      },
+      {
+       "type": "updateJob",
+       "job": "Zap",
+       "action": "stop"
+      },
+      {
+       "type": "updateJob",
+       "job": "Watchdog",
+       "action": "stop"
+      },
+      {
+       "type": "updateComponent",
+       "channel": "part-estim-a",
+       "action": "setVolume",
+       "percentVolume": "0",
+       "rampTime": 0
+      },
+      {
+       "type": "updateComponent",
+       "channel": "part-estim-b",
+       "action": "setVolume",
+       "percentVolume": "0",
+       "rampTime": 0
+      },
+      {
+       "type": "updateComponent",
+       "channel": "generic-1-a",
+       "action": "setVolume",
+       "percentVolume": "0",
+       "rampTime": 0
+      },
+      {
+       "type": "updateComponent",
+       "channel": "generic-1-b",
+       "action": "setVolume",
+       "percentVolume": "0",
+       "rampTime": 0
+      },
+      {
+       "type": "updateComponent",
+       "channel": "part-estim-a",
+       "action": "setShock2",
+       "percentVolume": "0",
+       "time": "0",
+       "shock": false
+      },
+      {
+       "type": "updateComponent",
+       "channel": "part-estim-b",
+       "action": "setShock2",
+       "percentVolume": "0",
+       "time": "0",
+       "shock": false
+      },
+      {
+       "type": "updateScript",
+       "action": "setText",
+       "text": "Planner bridge: stopped"
+      }
+     ],
+     "triggers": []
+    }
+   }
+  },
+  "Zap": {
+   "steps": {
+    "START": {
+     "actions": [
+      {
+       "type": "updateComponent",
+       "channel": "part-estim-a",
+       "action": "setShock2",
+       "percentVolume": "({paused} == \"on\" or {locked} == \"on\") ? 0 : {zapLevel} * {zapMax} / 100",
+       "time": "{zapSecs}",
+       "shock": true,
+       "requiredExpression": "{zapCh} == \"a\" or {zapCh} == \"both\""
+      },
+      {
+       "type": "updateComponent",
+       "channel": "part-estim-b",
+       "action": "setShock2",
+       "percentVolume": "({paused} == \"on\" or {locked} == \"on\") ? 0 : {zapLevel} * {zapMax} / 100",
+       "time": "{zapSecs}",
+       "shock": true,
+       "requiredExpression": "{zapCh} == \"b\" or {zapCh} == \"both\""
+      },
+      {
+       "type": "updateComponent",
+       "channel": "generic-1-a",
+       "action": "setVolume",
+       "percentVolume": "({paused} == \"on\" or {locked} == \"on\") ? 0 : {zapLevel} * {zapMax} / 100",
+       "rampTime": 0,
+       "requiredExpression": "{zapCh} == \"a\" or {zapCh} == \"both\""
+      },
+      {
+       "type": "updateComponent",
+       "channel": "generic-1-b",
+       "action": "setVolume",
+       "percentVolume": "({paused} == \"on\" or {locked} == \"on\") ? 0 : {zapLevel} * {zapMax} / 100",
+       "rampTime": 0,
+       "requiredExpression": "{zapCh} == \"b\" or {zapCh} == \"both\""
+      }
+     ],
+     "triggers": [
+      {
+       "type": "stepState",
+       "event": "timer",
+       "amount": "{zapSecs} + 0.5",
+       "actions": [
+        {
+         "type": "updateComponent",
+         "channel": "part-estim-a",
+         "action": "setShock2",
+         "percentVolume": "0",
+         "time": "0",
+         "shock": false
+        },
+        {
+         "type": "updateComponent",
+         "channel": "part-estim-b",
+         "action": "setShock2",
+         "percentVolume": "0",
+         "time": "0",
+         "shock": false
+        },
+        {
+         "type": "updateJob",
+         "job": "Apply",
+         "action": "start",
+         "restart": true
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "Watchdog": {
+   "steps": {
+    "START": {
+     "actions": [],
+     "triggers": [
+      {
+       "type": "stepState",
+       "event": "timer",
+       "amount": "{idleTimeout}",
+       "actions": [
+        {
+         "type": "updateJob",
+         "job": "StopAll",
+         "action": "start",
+         "restart": true
+        },
+        {
+         "type": "updateScript",
+         "action": "setText",
+         "text": "Planner bridge: stopped (no command for a while)"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "queues": [],
+ "channels": {
+  "webhook-a": {
+   "type": "webhook",
+   "outbound": false,
+   "hideWebhookInfo": false
+  },
+  "part-estim-a": {
+   "type": "part-estim",
+   "name": "Coyote channel A"
+  },
+  "part-estim-b": {
+   "type": "part-estim",
+   "name": "Coyote channel B"
+  },
+  "generic-1-a": {
+   "type": "generic-1",
+   "name": "Test toy A (optional)"
+  },
+  "generic-1-b": {
+   "type": "generic-1",
+   "name": "Test toy B (optional)"
+  }
+ },
+ "controls": [
+  {
+   "type": "header",
+   "name": "Safety (yours, not hers)",
+   "description": "Her levels are a percentage of the limits you set here. Start very low and raise them only when you're sure."
+  },
+  {
+   "id": "paused",
+   "type": "toggle",
+   "name": "Pause everything",
+   "up": "off",
+   "down": "on",
+   "value": "off"
+  },
+  {
+   "id": "locked",
+   "type": "toggle",
+   "name": "Locked by VOIDLOCK",
+   "up": "off",
+   "down": "on",
+   "value": "off",
+   "description": "Turns on by itself when VOIDLOCK is used. Nothing runs until you turn it off here or tap Unlock in the app."
+  },
+  {
+   "id": "aMax",
+   "type": "slider",
+   "name": "Channel A limit %",
+   "min": 0,
+   "max": 100,
+   "value": 10
+  },
+  {
+   "id": "bMax",
+   "type": "slider",
+   "name": "Channel B limit %",
+   "min": 0,
+   "max": 100,
+   "value": 10
+  },
+  {
+   "id": "zapMax",
+   "type": "slider",
+   "name": "Zap limit %",
+   "min": 0,
+   "max": 100,
+   "value": 15
+  },
+  {
+   "id": "zapSecsMax",
+   "type": "slider",
+   "name": "Longest zap (seconds)",
+   "min": 0.5,
+   "max": 5,
+   "value": 1
+  },
+  {
+   "id": "rampTime",
+   "type": "slider",
+   "name": "Slowest change (seconds)",
+   "min": 0,
+   "max": 10,
+   "value": 3,
+   "description": "Every level change takes at least this long, so nothing jumps."
+  },
+  {
+   "id": "idleTimeout",
+   "type": "slider",
+   "name": "Stop if no command for (seconds, 0 = never)",
+   "min": 0,
+   "max": 3600,
+   "value": 900
+  }
+ ],
+ "customFunctions": ""
+}

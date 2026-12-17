@@ -110,6 +110,49 @@ export default {
 
     if (!saved || sent !== saved) return reply({ error: "wrong code" }, 401);
 
+    // Coyote 3 via XToys (17 Dec): the helper passes Vesper's e-stim commands to Tim's XToys "Planner bridge" script.
+    // Levels are a percentage of the limits Tim sets inside XToys; the script also clamps, ramps and locks on VOIDLOCK.
+    if (path === "/xtoys" && req.method === "PUT") {
+      const b = await req.json().catch(() => ({}));
+      const id = String(b.id || "").trim();
+      if (!id) { await env.STORE.delete("xtoys"); return reply({ ok: true, set: false }); }
+      if (!/^[A-Za-z0-9_-]{6,80}$/.test(id)) return reply({ error: "That doesn't look like an XToys webhook ID" }, 400);
+      await env.STORE.put("xtoys", JSON.stringify({ id, at: Date.now() }));
+      return reply({ ok: true, set: true });
+    }
+    if (path === "/xtoys" && req.method === "GET") {
+      const x = await env.STORE.get("xtoys", "json");
+      return reply({ set: !!(x && x.id), state: (await env.STORE.get("estim", "json")) || null });
+    }
+    if (path === "/estim" && req.method === "POST") {
+      const b = await req.json().catch(() => ({}));
+      const x = await env.STORE.get("xtoys", "json");
+      if (!x || !x.id) return reply({ ok: false, error: "not set up" });
+      const n = (v, lo, hi, d) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+      const act = String(b.action || "");
+      let msg;
+      if (act === "set") msg = { action: "set", a: Math.round(n(b.a, 0, 100, 0)), b: Math.round(n(b.b, 0, 100, 0)), ramp: n(b.ramp, 0, 30, 0) };
+      else if (act === "zap") msg = { action: "zap", ch: ["a", "b", "both"].includes(b.ch) ? b.ch : "a", level: Math.round(n(b.level, 0, 100, 0)), secs: n(b.secs, 0.2, 5, 1) };
+      else if (["stop", "voidlock", "unlock", "ping"].includes(act)) msg = { action: act };
+      else return reply({ ok: false, error: "unknown action" }, 400);
+      let ok = false, status = 0;
+      try {
+        const r = await fetch("https://webhook.xtoys.app/" + encodeURIComponent(x.id), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg) });
+        status = r.status; ok = r.ok;
+      } catch (e) { status = 0; }
+      const st = (await env.STORE.get("estim", "json")) || { a: 0, b: 0 };
+      if (ok) {
+        if (msg.action === "set") { st.a = msg.a; st.b = msg.b; }
+        if (msg.action === "stop" || msg.action === "voidlock") { st.a = 0; st.b = 0; }
+        if (msg.action === "voidlock") st.locked = true;
+        if (msg.action === "unlock") st.locked = false;
+        st.at = Date.now(); st.last = msg.action;
+        await env.STORE.put("estim", JSON.stringify(st));
+      }
+      await logAct(env, { k: ok ? "estim" : "estim-fail", t: JSON.stringify(msg) + (ok ? "" : " (XToys answered " + status + ")"), s: String(b.src || "app").slice(0, 10) });
+      return reply({ ok, status, state: st });
+    }
+
     if (path === "/pair" && req.method === "POST") {
       const pin = String(100000 + Math.floor(Math.random() * 900000));
       await env.STORE.put("pair", JSON.stringify({ pin, exp: Date.now() + 10 * 60000, tries: 0 }));
