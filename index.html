@@ -111,6 +111,8 @@ header{gap:8px!important}header .iconbtn{width:36px;height:36px;font-size:16px;f
 .toy{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:12px}
 .toy b{flex:1;min-width:90px;font-weight:600}
 .toy label{display:flex;gap:5px;align-items:center;font-size:13px;border:none;padding:0}
+.toy .nt{flex-basis:100%;width:100%;min-height:60px;font:inherit;font-size:13px;padding:6px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}
+.toy .nb{background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink-soft);font-size:12px;padding:2px 8px;cursor:pointer}
 .toy .x{background:none;border:none;color:var(--ink-soft);font-size:15px;cursor:pointer}
 .tag{font-size:11px;color:var(--ink-soft);border:1px solid var(--line);border-radius:999px;padding:1px 7px}
 .thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -566,6 +568,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
         <div class="row" style="margin-bottom:8px"><button class="btn primary" id="xtSave">Save</button><button class="btn" id="xtTest">Test (short, gentle)</button><button class="btn" id="xtStop">Stop</button></div>
         <p class="empty" id="xtStat" style="margin-bottom:6px"></p>
       </div>
+      <textarea id="coyNote" class="btn" placeholder="Notes for Vesper about the Coyote (where pads go, levels that suit you, what to avoid)" style="width:100%;min-height:60px;margin-top:8px;text-align:left"></textarea>
       <label class="row" style="margin-top:6px"><input type="checkbox" id="estimOn" style="accent-color:var(--rose)"> Let her control the Coyote</label>
     </section>
     <section>
@@ -904,10 +907,14 @@ const STYLES=[['ai','She decides everything','You are fully in charge of where t
  ['rules','Rules and obedience','Set rules, give instructions, and hold him to them.'],
  ['chat','Just chat and flirt','Keep it conversational and flirty, no tasks unless he asks.']];
 let toys=store.get('toys',[{n:'Gemini',online:true,wear:false,conn:false},{n:'Hush 2',online:true,wear:false,conn:false},{n:'Tenera 2',online:true,wear:false,conn:false},{n:'Key safe',online:true,wear:false,conn:false}]);
+if(!store.get('toyNotesInit',false)){const g=toys.find(t=>t.n==='Gemini');if(g&&!g.note)g.note='They show through a T-shirt. Never ask for them under his clothes when anyone could see him or outside the house; only when he is private.';store.set('toys',toys);store.set('toyNotesInit',true)}
 function saveToys(){store.set('toys',toys);renderToys()}
+function toyNotesText(){const l=toys.filter(t=>t.note&&t.note.trim()).map(t=>t.n+': '+t.note.trim().slice(0,400));const c=(store.get('coyoteNote','')||'').trim();if(c)l.push('Coyote 3: '+c.slice(0,400));
+  return l.length?'\n- HIS NOTES ON HIS TOYS (his own words; follow them exactly, they beat your assumptions): '+l.join(' | '):''}
 function toyRow(t){const d=document.createElement('div');d.className='toy';
-    d.innerHTML='<b></b>'+(t.online&&!lovKey(t.n)?'<span class="tag">app</span>':'')+'<label><input type="checkbox" class="w"> Wearing</label>'+(t.online?'<label><input type="checkbox" class="c"> Connected</label>':'')+'<button class="x" aria-label="Remove">✕</button>';
+    d.innerHTML='<b></b>'+(t.online&&!lovKey(t.n)?'<span class="tag">app</span>':'')+'<label><input type="checkbox" class="w"> Wearing</label>'+(t.online?'<label><input type="checkbox" class="c"> Connected</label>':'')+'<button class="nb">'+(t.note?'📝 Notes':'Notes')+'</button><button class="x" aria-label="Remove">✕</button>';
     d.querySelector('b').textContent=t.n;
+    d.querySelector('.nb').onclick=()=>{let ta=d.querySelector('.nt');if(ta){ta.remove();return}ta=document.createElement('textarea');ta.className='nt';ta.placeholder='Anything Vesper must know when she uses this (e.g. shows through clothes, takes 40 min to bite)';ta.value=t.note||'';ta.oninput=()=>{t.note=ta.value.slice(0,400);store.set('toys',toys);d.querySelector('.nb').textContent=t.note.trim()?'📝 Notes':'Notes'};d.appendChild(ta);ta.focus()};
     const w=d.querySelector('.w');w.checked=!!t.wear;w.onchange=()=>{t.wear=w.checked;saveToys()};
     const c=d.querySelector('.c');if(c){c.checked=!!t.conn;c.onchange=()=>{t.conn=c.checked;saveToys()}}
     d.querySelector('.x').onclick=()=>{if(confirmRemove(d)){toys.splice(toys.indexOf(t),1);saveToys()}};
@@ -943,7 +950,7 @@ function sessLabels(){
 }
 function sessPrompt(){
   const have=toys.map(t=>t.n+(t.wear?' [wearing now]':'')+(t.online?(t.conn?' [app toy, connected]':' [app toy, not connected]'):'')).join(', ')||'none listed';
-  return '\n\nHOW TIM USES THE APP: he just chats; there are no session settings. His latest messages are the truth about how he feels and what\'s happening. Whether he\'s alone is on the SITUATION BOARD (his button); if it says not private, use AROUND THE HOUSE mode, never switch off.'+inspo()+'\n- Toys he has: '+have+'.'+toyRules()+playPrompt();
+  return '\n\nHOW TIM USES THE APP: he just chats; there are no session settings. His latest messages are the truth about how he feels and what\'s happening. Whether he\'s alone is on the SITUATION BOARD (his button); if it says not private, use AROUND THE HOUSE mode, never switch off.'+inspo()+'\n- Toys he has: '+have+'.'+toyNotesText()+toyRules()+playPrompt();
 }
 function sessLocked(){return !!sess.start&&(!sess.end||Date.now()<sess.end)}
 function openSess(fresh){
@@ -1479,6 +1486,7 @@ setTimeout(()=>{try{
   $('xtStop').onclick=async()=>{const r=await estimSend({action:'stop'});toast(r.ok?'Coyote stopped':'Stop didn\u2019t go through')};
   $('xtCopy').onclick=async()=>{try{const t=await (await fetch('xtoys/planner-bridge.json',{cache:'no-store'})).text();await navigator.clipboard.writeText(t);toast('Script copied')}catch(e){toast('Couldn\u2019t copy. Use Download instead.')}};
   estimRouteShow();
+  $('coyNote').value=store.get('coyoteNote','');$('coyNote').oninput=e=>store.set('coyoteNote',e.target.value.slice(0,400));
   document.querySelectorAll('input[name=estimRoute]').forEach(x=>x.onchange=async()=>{if(!x.checked)return;store.set('estimRoute',x.value);estimRouteShow();const d=await dgPost('/estim/route',{route:x.value});toast(d.ok?(x.value==='dglab'?'Coyote: DG-LAB app on the phone':'Coyote: XToys'):'Saved here, but the helper didn\u2019t hear it')});
   $('dgShow').onclick=async()=>{if(!syncOn()){toast('Connect this device to the helper first');return}const d=await dgGet();if(!d||!d.qr)return;
     try{await loadQrLib();const q=$('dgQr');q.innerHTML='';new QRCode(q,{text:d.qr,width:240,height:240,correctLevel:QRCode.CorrectLevel.M});q.hidden=false}catch(e){toast('Couldn\u2019t draw the code')}};
