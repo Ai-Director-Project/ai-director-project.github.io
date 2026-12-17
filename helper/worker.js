@@ -37,11 +37,20 @@ export function mergeChat(a, b) {
   return { history, cleared };
 }
 
+export { DgRelay } from "./dglab.js";
+const dg = env => env.DGRELAY.get(env.DGRELAY.idFromName("coyote"));
+const dgCall = async (env, path, body) => (await dg(env).fetch("https://dg" + path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) })).json();
+
 export default {
   async scheduled(event, env, ctx) {
     if (env.STORE) ctx.waitUntil(Promise.all([duePush(env), dueWake(env), dueReview(env)]));
   },
   async fetch(req, env, ctx) {
+    // the DG-LAB phone app connects here by websocket (address from the QR code); the relay checks the code
+    if (req.headers.get("Upgrade") === "websocket") {
+      if (!env.DGRELAY) return new Response("not set up", { status: 503 });
+      return dg(env).fetch(req);
+    }
     const cors = {
       "Access-Control-Allow-Origin": ORIGIN,
       "Access-Control-Allow-Methods": "GET, PUT, POST, OPTIONS",
@@ -124,33 +133,47 @@ export default {
       const x = await env.STORE.get("xtoys", "json");
       return reply({ set: !!(x && x.id), state: (await env.STORE.get("estim", "json")) || null });
     }
+    // DG-LAB route (phone): pairing code, caps, status
+    if (path === "/dglab" && req.method === "GET") {
+      if (!env.DGRELAY) return reply({ error: "relay not deployed yet" }, 503);
+      const st = await dgCall(env, "/status");
+      st.qr = "https://www.dungeon-lab.com/app-download.php#DGLAB-SOCKET#wss://" + new URL(req.url).host + "/" + st.ctrlId;
+      st.route = (await env.STORE.get("estimRoute")) || "dglab";
+      return reply(st);
+    }
+    if (path === "/dglab/caps" && req.method === "POST") return reply(await dgCall(env, "/caps", await req.json().catch(() => ({}))));
+    if (path === "/dglab/newcode" && req.method === "POST") return reply(await dgCall(env, "/newcode", {}));
+    if (path === "/estim/route" && req.method === "POST") {
+      const b = await req.json().catch(() => ({}));
+      const r = b.route === "dglab" ? "dglab" : "xtoys";
+      const old = (await env.STORE.get("estimRoute")) || "dglab";
+      if (r !== old) { await estimStop(env, old); await env.STORE.put("estimRoute", r); }
+      return reply({ ok: true, route: r });
+    }
+
     if (path === "/estim" && req.method === "POST") {
       const b = await req.json().catch(() => ({}));
-      const x = await env.STORE.get("xtoys", "json");
-      if (!x || !x.id) return reply({ ok: false, error: "not set up" });
-      const n = (v, lo, hi, d) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
       const act = String(b.action || "");
-      let msg;
-      if (act === "set") msg = { action: "set", a: Math.round(n(b.a, 0, 100, 0)), b: Math.round(n(b.b, 0, 100, 0)), ramp: n(b.ramp, 0, 30, 0) };
-      else if (act === "zap") msg = { action: "zap", ch: ["a", "b", "both"].includes(b.ch) ? b.ch : "a", level: Math.round(n(b.level, 0, 100, 0)), secs: n(b.secs, 0.2, 5, 1) };
-      else if (["stop", "voidlock", "unlock", "ping"].includes(act)) msg = { action: act };
-      else return reply({ ok: false, error: "unknown action" }, 400);
-      let ok = false, status = 0;
-      try {
-        const r = await fetch("https://webhook.xtoys.app/" + encodeURIComponent(x.id), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg) });
-        status = r.status; ok = r.ok;
-      } catch (e) { status = 0; }
-      const st = (await env.STORE.get("estim", "json")) || { a: 0, b: 0 };
-      if (ok) {
-        if (msg.action === "set") { st.a = msg.a; st.b = msg.b; }
-        if (msg.action === "stop" || msg.action === "voidlock") { st.a = 0; st.b = 0; }
-        if (msg.action === "voidlock") st.locked = true;
-        if (msg.action === "unlock") st.locked = false;
-        st.at = Date.now(); st.last = msg.action;
-        await env.STORE.put("estim", JSON.stringify(st));
+      const route = (await env.STORE.get("estimRoute")) || "dglab";
+      const src = String(b.src || "app").slice(0, 10);
+      // stop, VOIDLOCK and unlock always go to BOTH routes
+      if (["stop", "voidlock", "unlock"].includes(act)) {
+        const [x, d] = await Promise.all([estimXtoys(env, b), env.DGRELAY ? dgCall(env, "/cmd", { action: act }).catch(e => ({ ok: false })) : { ok: false }]);
+        const ok = !!(x.ok || d.ok);
+        await logAct(env, { k: ok ? "estim" : "estim-fail", t: act + " (both routes)", s: src });
+        return reply({ ok, route, xtoys: x, dglab: d, state: route === "dglab" ? d.state : x.state });
       }
-      await logAct(env, { k: ok ? "estim" : "estim-fail", t: JSON.stringify(msg) + (ok ? "" : " (XToys answered " + status + ")"), s: String(b.src || "app").slice(0, 10) });
-      return reply({ ok, status, state: st });
+      if (route === "dglab") {
+        if (!env.DGRELAY) return reply({ ok: false, error: "relay not deployed yet" });
+        const d = await dgCall(env, "/cmd", b).catch(e => ({ ok: false, error: "relay error" }));
+        const t = { ...b }; delete t.src;
+        await logAct(env, { k: d.ok ? "estim" : "estim-fail", t: "DG-LAB " + JSON.stringify(t) + (d.ok ? "" : " (" + d.error + ")"), s: src });
+        return reply({ ...d, route });
+      }
+      const x = await estimXtoys(env, b);
+      if (x.error === "not set up") return reply({ ok: false, error: "not set up" });
+      await logAct(env, { k: x.ok ? "estim" : "estim-fail", t: JSON.stringify(x.msg || b) + (x.ok ? "" : " (XToys answered " + x.status + ")"), s: src });
+      return reply({ ...x, route });
     }
 
     if (path === "/pair" && req.method === "POST") {
@@ -388,3 +411,39 @@ export default {
     return reply({ error: "not found" }, 404);
   }
 };
+
+
+// ---- Coyote helpers ----
+async function estimStop(env, route) {
+  if (route === "dglab") { if (env.DGRELAY) await dgCall(env, "/cmd", { action: "stop" }).catch(() => {}); }
+  else await estimXtoys(env, { action: "stop" });
+}
+
+// send one command to Tim's XToys "Planner bridge" script
+async function estimXtoys(env, b) {
+  const x = await env.STORE.get("xtoys", "json");
+  if (!x || !x.id) return { ok: false, error: "not set up" };
+  const n = (v, lo, hi, d) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+  const act = String(b.action || "");
+  let msg;
+  if (act === "set") msg = { action: "set", a: Math.round(n(b.a, 0, 100, 0)), b: Math.round(n(b.b, 0, 100, 0)), ramp: n(b.ramp, 0, 30, 0) };
+  else if (act === "zap") msg = { action: "zap", ch: ["a", "b", "both"].includes(b.ch) ? b.ch : "a", level: Math.round(n(b.level, 0, 100, 0)), secs: n(b.secs, 0.2, 5, 1) };
+  else if (act === "pause") msg = { action: "set", a: 0, b: 0, ramp: 0 };
+  else if (["stop", "voidlock", "unlock", "ping"].includes(act)) msg = { action: act };
+  else return { ok: false, error: "XToys can't do " + act };
+  let ok = false, status = 0;
+  try {
+    const r = await fetch("https://webhook.xtoys.app/" + encodeURIComponent(x.id), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg) });
+    status = r.status; ok = r.ok;
+  } catch (e) { status = 0; }
+  const st = (await env.STORE.get("estim", "json")) || { a: 0, b: 0 };
+  if (ok) {
+    if (msg.action === "set") { st.a = msg.a; st.b = msg.b; }
+    if (msg.action === "stop" || msg.action === "voidlock") { st.a = 0; st.b = 0; }
+    if (msg.action === "voidlock") st.locked = true;
+    if (msg.action === "unlock") st.locked = false;
+    st.at = Date.now(); st.last = msg.action;
+    await env.STORE.put("estim", JSON.stringify(st));
+  }
+  return { ok, status, msg, state: st };
+}
