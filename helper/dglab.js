@@ -158,6 +158,32 @@ export class DgRelay {
       }
       s.last = "zap"; return { ok: true, state: this.status() };
     }
+    if (act === "spank") {
+      // a counted set of sharp hits, timed exactly by the app's own queue (100 ms steps)
+      const count = Math.max(1, Math.min(30, Math.round(+b.count || 5)));
+      let gap = Math.max(1, Math.min(10, +b.gap || 2));
+      if (count * gap > 45) gap = Math.max(1, Math.floor(45 / count * 10) / 10);   // the app queue holds 50 s
+      const first = pct(b.level), step = Math.max(0, Math.min(10, +b.step || 0));
+      const chs = b.ch === "both" ? ["A", "B"] : [b.ch === "b" || b.ch === "B" ? "B" : "A"];
+      for (const c of chs) {
+        const q = s.ch[c], top = this.top(c);
+        const strs = []; for (let i = 0; i < count; i++) strs.push(Math.round(Math.min(100, first + step * i) / 100 * top));
+        const max = Math.max(...strs);
+        if (!max) continue;
+        const items = [], slots = Math.round(gap * 10);
+        const hx = v => Math.max(0, Math.min(100, Math.round(v))).toString(16).toUpperCase().padStart(2, "0");
+        for (const st of strs) {
+          const I = st / max * 100;
+          items.push("0A0A0A0A" + hx(I).repeat(4), "0A0A0A0A" + hx(I).repeat(4), "0A0A0A0A" + hx(I / 2).repeat(4));
+          for (let k = 3; k < slots; k++) items.push("0A0A0A0A00000000");
+        }
+        await this.clear(c);
+        this.setStrength(c, max);
+        for (let i = 0; i < items.length; i += 80) this.msg("pulse-" + c + ":" + JSON.stringify(items.slice(i, i + 80)));
+        q.zapUntil = now + items.length * 100 + 300; q.qUntil = q.zapUntil;
+      }
+      s.last = "spank"; return { ok: true, count, gap, state: this.status() };
+    }
     return { ok: false, error: "unknown action" };
   }
 

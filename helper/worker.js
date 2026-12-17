@@ -434,6 +434,7 @@ async function estimXtoys(env, b) {
   if (act === "set") msg = { action: "set", a: Math.round(n(b.a, 0, 100, 0)), b: Math.round(n(b.b, 0, 100, 0)), ramp: n(b.ramp, 0, 30, 0) };
   else if (act === "zap") msg = { action: "zap", ch: ["a", "b", "both"].includes(b.ch) ? b.ch : "a", level: Math.round(n(b.level, 0, 100, 0)), secs: n(b.secs, 0.2, 5, 1) };
   else if (act === "pause") msg = { action: "set", a: 0, b: 0, ramp: 0 };
+  else if (act === "spank") return { ok: false, error: "spanking only works on the DG-LAB route (phone)" };
   else if (["stop", "voidlock", "unlock", "ping"].includes(act)) msg = { action: act };
   else return { ok: false, error: "XToys can't do " + act };
   let ok = false, status = 0;
