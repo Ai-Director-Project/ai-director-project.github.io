@@ -202,12 +202,17 @@ export default {
       merged.plan = bp && typeof bp.text === "string" && (+bp.at || 0) > (+(old.plan && old.plan.at) || 0)
         ? { text: bp.text.slice(0, 1500), at: +bp.at || 0 }
         : old.plan;
+      // toy list with Tim's notes (and the Coyote note): newest wins
+      const bt = body.toys && typeof body.toys === "object" && Array.isArray(body.toys.list) ? body.toys : null;
+      merged.toys = bt && (+bt.at || 0) > (+(old.toys && old.toys.at) || 0)
+        ? { at: +bt.at, coy: String(bt.coy || "").slice(0, 400), list: bt.list.slice(0, 100).filter(t => t && typeof t.n === "string").map(t => ({ n: t.n.slice(0, 80), online: !!t.online, wear: !!t.wear, conn: !!t.conn, note: String(t.note || "").slice(0, 400) })) }
+        : old.toys;
       const bl = body.ledger && typeof body.ledger === "object" ? body.ledger : null;
       merged.ledger = bl && (+bl.at || 0) > (+(old.ledger && old.ledger.at) || 0) ? bl : old.ledger;
-      const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage && merged.plan === old.plan && merged.ledger === old.ledger;
+      const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage && merged.plan === old.plan && merged.ledger === old.ledger && merged.toys === old.toys;
       if (!same) { merged.updated = Date.now(); await env.STORE.put("chat", JSON.stringify(merged)); }
       else merged.updated = old.updated || 0;
-      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, wake: (await env.STORE.get("wake", "json")) || null, growthText: growthText(await getGrowth(env)), who: (await env.STORE.get("who", "json")) || null, notebookText: nbText(await getNb(env)), newsText: newsText(), chk: (await env.STORE.get("lastchk", "json")) || null });
+      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, toys: merged.toys || null, wake: (await env.STORE.get("wake", "json")) || null, growthText: growthText(await getGrowth(env)), who: (await env.STORE.get("who", "json")) || null, notebookText: nbText(await getNb(env)), newsText: newsText(), chk: (await env.STORE.get("lastchk", "json")) || null });
     }
     // Vesper's instructions, kept so the helper can wake her while the app is closed
     if (path === "/sys" && req.method === "PUT") {

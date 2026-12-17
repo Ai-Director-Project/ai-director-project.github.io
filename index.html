@@ -908,13 +908,15 @@ const STYLES=[['ai','She decides everything','You are fully in charge of where t
  ['chat','Just chat and flirt','Keep it conversational and flirty, no tasks unless he asks.']];
 let toys=store.get('toys',[{n:'Gemini',online:true,wear:false,conn:false},{n:'Hush 2',online:true,wear:false,conn:false},{n:'Tenera 2',online:true,wear:false,conn:false},{n:'Key safe',online:true,wear:false,conn:false}]);
 if(!store.get('toyNotesInit',false)){const g=toys.find(t=>t.n==='Gemini');if(g&&!g.note)g.note='They show through a T-shirt. Never ask for them under his clothes when anyone could see him or outside the house; only when he is private.';store.set('toys',toys);store.set('toyNotesInit',true)}
-function saveToys(){store.set('toys',toys);renderToys()}
+let toysAt=store.get('toysAt',0);
+function toysTouch(){toysAt=Date.now();store.set('toysAt',toysAt);try{chatSoon()}catch(e){}}
+function saveToys(){store.set('toys',toys);toysTouch();renderToys()}
 function toyNotesText(){const l=toys.filter(t=>t.note&&t.note.trim()).map(t=>t.n+': '+t.note.trim().slice(0,400));const c=(store.get('coyoteNote','')||'').trim();if(c)l.push('Coyote 3: '+c.slice(0,400));
   return l.length?'\n- HIS NOTES ON HIS TOYS (his own words; follow them exactly, they beat your assumptions): '+l.join(' | '):''}
 function toyRow(t){const d=document.createElement('div');d.className='toy';
     d.innerHTML='<b></b>'+(t.online&&!lovKey(t.n)?'<span class="tag">app</span>':'')+'<label><input type="checkbox" class="w"> Wearing</label>'+(t.online?'<label><input type="checkbox" class="c"> Connected</label>':'')+'<button class="nb">'+(t.note?'📝 Notes':'Notes')+'</button><button class="x" aria-label="Remove">✕</button>';
     d.querySelector('b').textContent=t.n;
-    d.querySelector('.nb').onclick=()=>{let ta=d.querySelector('.nt');if(ta){ta.remove();return}ta=document.createElement('textarea');ta.className='nt';ta.placeholder='Anything Vesper must know when she uses this (e.g. shows through clothes, takes 40 min to bite)';ta.value=t.note||'';ta.oninput=()=>{t.note=ta.value.slice(0,400);store.set('toys',toys);d.querySelector('.nb').textContent=t.note.trim()?'📝 Notes':'Notes'};d.appendChild(ta);ta.focus()};
+    d.querySelector('.nb').onclick=()=>{let ta=d.querySelector('.nt');if(ta){ta.remove();return}ta=document.createElement('textarea');ta.className='nt';ta.placeholder='Anything Vesper must know when she uses this (e.g. shows through clothes, takes 40 min to bite)';ta.value=t.note||'';ta.oninput=()=>{t.note=ta.value.slice(0,400);store.set('toys',toys);toysTouch();d.querySelector('.nb').textContent=t.note.trim()?'📝 Notes':'Notes'};d.appendChild(ta);ta.focus()};
     const w=d.querySelector('.w');w.checked=!!t.wear;w.onchange=()=>{t.wear=w.checked;saveToys()};
     const c=d.querySelector('.c');if(c){c.checked=!!t.conn;c.onchange=()=>{t.conn=c.checked;saveToys()}}
     d.querySelector('.x').onclick=()=>{if(confirmRemove(d)){toys.splice(toys.indexOf(t),1);saveToys()}};
@@ -1270,11 +1272,12 @@ let chatT=null,chatCleared=store.get('chatCleared',0);
 function chatSoon(){if(!syncOn())return;clearTimeout(chatT);chatT=setTimeout(syncChat,2000)}
 async function syncChat(){if(!syncOn())return;if(busy){chatSoon();return}
   const before=history.map(m=>m.id).join();
-  try{const r=await fetch(HELPER+'/chat',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({history:history.slice(-60),cleared:chatCleared,persona,cage,plan,ledger})});
+  try{const r=await fetch(HELPER+'/chat',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({history:history.slice(-60),cleared:chatCleared,persona,cage,plan,ledger,toys:{at:toysAt,list:toys,coy:store.get('coyoteNote','')}})});
     if(!r.ok)return;const d=await r.json();if(!d||!Array.isArray(d.history))return;
     if(busy||history.map(m=>m.id).join()!==before){chatSoon();return}
     if(d.cage&&(+d.cage.at||0)>(+cage.at||0)){cage=d.cage;store.set('cage',cage)}
     if(d.plan&&(+d.plan.at||0)>(+plan.at||0)){plan=d.plan;store.set('plan',plan)}
+    if(d.toys&&Array.isArray(d.toys.list)&&(+d.toys.at||0)>toysAt){toys=d.toys.list;store.set('toys',toys);toysAt=+d.toys.at;store.set('toysAt',toysAt);store.set('coyoteNote',d.toys.coy||'');const cn=$('coyNote');if(cn&&document.activeElement!==cn)cn.value=d.toys.coy||'';if(!document.querySelector('.toy .nt'))renderToys()}
     if('wake' in d){hwake=d.wake;store.set('hwake',hwake)}
     if(d.ledger&&(+d.ledger.at||0)>(+ledger.at||0)){ledger=d.ledger;store.set('ledger',ledger)}
     if(typeof d.growthText==='string'){growthTxt=d.growthText;store.set('growthTxt',growthTxt)}
@@ -1486,7 +1489,7 @@ setTimeout(()=>{try{
   $('xtStop').onclick=async()=>{const r=await estimSend({action:'stop'});toast(r.ok?'Coyote stopped':'Stop didn\u2019t go through')};
   $('xtCopy').onclick=async()=>{try{const t=await (await fetch('xtoys/planner-bridge.json',{cache:'no-store'})).text();await navigator.clipboard.writeText(t);toast('Script copied')}catch(e){toast('Couldn\u2019t copy. Use Download instead.')}};
   estimRouteShow();
-  $('coyNote').value=store.get('coyoteNote','');$('coyNote').oninput=e=>store.set('coyoteNote',e.target.value.slice(0,400));
+  $('coyNote').value=store.get('coyoteNote','');$('coyNote').oninput=e=>{store.set('coyoteNote',e.target.value.slice(0,400));toysTouch()};
   document.querySelectorAll('input[name=estimRoute]').forEach(x=>x.onchange=async()=>{if(!x.checked)return;store.set('estimRoute',x.value);estimRouteShow();const d=await dgPost('/estim/route',{route:x.value});toast(d.ok?(x.value==='dglab'?'Coyote: DG-LAB app on the phone':'Coyote: XToys'):'Saved here, but the helper didn\u2019t hear it')});
   $('dgShow').onclick=async()=>{if(!syncOn()){toast('Connect this device to the helper first');return}const d=await dgGet();if(!d||!d.qr)return;
     try{await loadQrLib();const q=$('dgQr');q.innerHTML='';new QRCode(q,{text:d.qr,width:240,height:240,correctLevel:QRCode.CorrectLevel.M});q.hidden=false}catch(e){toast('Couldn\u2019t draw the code')}};
