@@ -711,7 +711,7 @@ const TAG=/\[PHOTO(?:\s+(now|\d{1,4}(?:\.\d+)?))?(?:\s*(h|hr|hrs|hours?|m|min|mi
 /* 19 Dec: xAI speech tags (her voice only; never shown) */
 const SP_RE=/\[(?:pause|long-pause|hum-tune|laugh|chuckle|giggle|cry|tsk|tongue-click|lip-smack|breath|inhale|exhale|sigh)\]|<\/?(?:soft|whisper|loud|build-intensity|decrease-intensity|higher-pitch|lower-pitch|slow|fast|sing-song|singing|emphasis)>/gi;
 function clean(t){return String(t).replace(SP_RE,'').replace(/\[sent [^\]]{0,40}\]\s*/gi,'').replace(new RegExp(TAG.source,'gi'),'').replace(/\[(?:TOY [^\]]*|STOP|CHECKIN|NOTE:[^\]]*|TIMER [^\]]*|AFTER [^\]]*|RELEASE|OPEN BOX|KEEP(?::[^\]]*)?|SHOW[ #0-9,]*|DROP[ #0-9,]*|BACKGROUND[^\]]*|QUIET|WAKE[^\]]*|RESULT[^\]]*)\]/gi,'').replace(/[ \t]{2,}/g,' ').trim()}
-function renderMsg(m){const tx=clean(m.text);if(tx||m.who==='me'||!showNums(m.text).length)bubble(tx||'…',m.who==='me'?'me':'them');if(m.who!=='me')showNums(m.text).forEach(n=>picBubble(n))}
+function renderMsg(m){const tx=clean(m.text);if(tx||m.who==='me'||!showNums(m.text).length){const d=bubble(tx||'…',m.who==='me'?'me':'them');if(m.who!=='me'&&SP_RE.test(m.text)){SP_RE.lastIndex=0;d.dataset.raw=m.text}SP_RE.lastIndex=0}if(m.who!=='me')showNums(m.text).forEach(n=>picBubble(n))}
 history.filter(m=>!m.hide).forEach(renderMsg);
 function saveHistory(){const cut=history.length-60;if(cut>0){const lost=history.slice(0,cut);/* long-term memory no longer sifts chat automatically (29 Nov) */}history=history.slice(-60);store.set('history',history);stampHistory();try{chatSoon()}catch(e){}}
 /* every message gets an id and a time, so the phone, tablet and helper can share one chat */
@@ -1970,7 +1970,7 @@ function handleReply(t,reply){
   if((/\[CHECKIN\]/i.test(reply)||/\bL\s*[,\/]?\s*A\s*[,\/]?\s*(?:and\s+)?F\b/.test(reply))&&Date.now()-lafLast>8*60000){lafLast=Date.now();store.set('lafLast',lafLast);setTimeout(showLaf,600)}
   t.classList.remove('typing'); const tx=clean(reply); const quiet=dupDrop||/^\s*\[QUIET\]\s*$/i.test(reply); history.push({who:'them',text:reply,at:Date.now(),...(quiet?{hide:true}:{})}); saveHistory();if(!quiet&&tx){sentRecent.push({t:tx,at:Date.now()});sentRecent=sentRecent.slice(-10)}
   if(quiet){t.remove();markLatest()}
-  if(quiet){}else if(tx||!showNums(reply).length)t.textContent=tx||'…'; else t.remove();
+  if(quiet){}else if(tx||!showNums(reply).length){t.textContent=tx||'…';t.dataset.raw=reply} else t.remove();
   showNums(reply).forEach(n=>picBubble(n,true));
   photoTags(reply);
   const m=reply.match(TAG);
@@ -2249,7 +2249,7 @@ $('openSettings').addEventListener('click',()=>{loadGrokVoices();fillVoices()});
 let lastTapEl=null,lastTapAt=0;
 chat.addEventListener('click',e=>{const m=e.target.closest('.msg.them');if(!m||m.classList.contains('typing'))return;
   const now=Date.now();if(m===lastTapEl&&now-lastTapAt<400){lastTapEl=null;e.preventDefault();
-    if(b_speaking()){stopVoice();return}const tx=m.textContent;if(!speakable(tx)){toast('Nothing to read in that one');return}speak(tx,true);return}
+    if(b_speaking()){stopVoice();return}const tx=m.dataset.raw||m.textContent;if(!speakable(tx)){toast('Nothing to read in that one');return}speak(tx,true);return}
   lastTapEl=m;lastTapAt=now});
 
 /* talking instead of typing: records what Tim says and has xAI turn it into text (the phone's own speech-to-text is the fallback; it often doesn't work in home-screen apps on iPhone). The recording is never saved. */
