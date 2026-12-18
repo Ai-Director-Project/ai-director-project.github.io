@@ -189,7 +189,8 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
     <button class="iconbtn" id="nextBtn" aria-label="Next background">↻</button>
     <button class="iconbtn" id="openSettings" aria-label="Settings">☰</button>
   </header>
-  <div id="sitBar" style="display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:13px;background:rgba(127,127,127,.08);border-bottom:1px solid rgba(127,127,127,.15)"><button id="privBtn" class="btn" style="padding:3px 10px;font-size:13px;min-height:0">🔒 Not private</button><span id="modeTxt" style="flex:1;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span></div>
+  <div id="sitBar" style="display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:13px;background:rgba(127,127,127,.08);border-bottom:1px solid rgba(127,127,127,.15)"><button id="privBtn" class="btn" style="padding:3px 10px;font-size:13px;min-height:0">🤫 Discreet</button><span id="modeTxt" style="flex:1;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span></div>
+  <div id="sitPick" hidden style="display:flex;gap:6px;padding:6px 12px;flex-wrap:wrap;background:rgba(127,127,127,.08);border-bottom:1px solid rgba(127,127,127,.15)"><button class="btn" data-l="private" style="padding:4px 10px;font-size:13px">🔓 Private</button><button class="btn" data-l="discreet" style="padding:4px 10px;font-size:13px">🤫 Discreet</button><button class="btn" data-l="beside" style="padding:4px 10px;font-size:13px">👥 Beside someone (1 hr)</button></div>
   <div id="breathBar" hidden aria-label="Breathing bar"><div id="breathFill"></div><span id="breathMark"></span></div>
 
   <main class="chat" id="chat" aria-live="polite">
@@ -570,6 +571,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
         <p class="empty" id="xtStat" style="margin-bottom:6px"></p>
       </div>
       <textarea id="coyNote" maxlength="800" class="btn" placeholder="Notes for Vesper about the Coyote (where pads go, levels that suit you, what to avoid)" style="font-size:16px;width:100%;min-height:60px;margin-top:8px;text-align:left"></textarea>
+      <label class="row" style="margin-top:6px"><input type="checkbox" id="coyDisc" style="accent-color:var(--rose)"> Discreet OK, after you say yes, up to <input id="coyDmax" type="number" min="1" max="100" inputmode="numeric" style="width:3.6em;font-size:16px;padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit">%</label>
       <label class="row" style="margin-top:6px"><input type="checkbox" id="estimOn" style="accent-color:var(--rose)"> Let her control the Coyote</label>
     </section>
     <section>
@@ -746,32 +748,35 @@ function buildRhythm(onS,offS){let on=Math.max(100,Math.round(onS*10)*100),off=M
   while(Math.max(1,Math.round(on/step))+Math.round(off/step)>50)step+=100;
   const nOn=Math.max(1,Math.round(on/step)),nOff=Math.round(off/step);return {step,nOn,nOff}}
 function connectedLov(){return toys.filter(t=>lovKey(t.n)&&t.conn)}   // only toys ticked Connected (or passed Test)
-function toysPrivOk(){return !!sit().priv}   // app toys buzz audibly: only when he has tapped Private
+function toysPrivOk(t){const L=sitLevel();if(L==='private')return true;if(L==='beside')return false;return toyWin()&&(!t||!!t.disc)}   // Discreet: only after his Yes, only toys ticked Discreet OK
 function toyRules(){
   if(locked)return '\n- VOIDLOCK is active: all toys are stopped and locked. You cannot control any toy until Tim unlocks it himself. Don\u2019t ask him to unlock.';
-  const c=connectedLov();if(settings.adaCtl&&c.length&&!toysPrivOk())return '\n- App toys ('+c.map(t=>t.n).join(', ')+') are connected but LOCKED OUT while he is Not private: a buzz could be heard by family. Do not send toy commands; the app blocks them anyway. Once he taps Private they work again.';
+  const c0=connectedLov(),L=sitLevel();
+  if(settings.adaCtl&&c0.length&&L==='beside')return '\n- App toys are LOCKED: someone is right beside him. Don\u2019t send toy commands; the app blocks them.';
+  if(settings.adaCtl&&c0.length&&L==='discreet'&&!toyWin())return '\n- App toys ('+c0.map(t=>t.n+(t.disc?' [discreet OK, quiet level up to '+(t.dmax||5)+']':' [not for discreet]')).join(', ')+') are LOCKED until he says yes. Ask with ask_toys when you want them; the app blocks commands until he taps Yes.';
+  const c=L==='private'?c0:c0.filter(t=>t.disc);if(L==='discreet'&&settings.adaCtl&&!c.length)return '\n- None of his connected toys is marked discreet OK, so no toys while he isn\u2019t private.';
   if(!settings.adaCtl||!c.length)return '\n- You cannot switch app toys on or off from this chat right now, so tell him what to do with them instead. Only suggest toys he has.';
-  return '\n\nToy control: you CAN control these connected toys: '+c.map(t=>t.n).join(', ')+'. What they are: Gemini = vibrating nipple clamps (a pair, worn on his nipples; NOT a cock ring); Hush 2 = vibrating butt plug; Tenera 2 = air-pulse suction toy. Put a tag anywhere in your message; the page hides it and runs it. You really can do this: never tell him you can\u2019t control the toys or ask him to work them himself. If a command fails, the result below says so; try once more, then carry on without it:\n[TOY Gemini 8 20] = vibrate Gemini at level 8 (0-20) for 20 seconds (max 300).\n[TOY Gemini preset wave 30] = built-in pattern (pulse, wave, fireworks, earthquake) for 30 seconds. Gemini only.\n[TOY Gemini rhythm on 1 off 15 for 300 at 18] = ON/OFF RHYTHM: buzz 1 second, rest 15 seconds, repeating for 300 seconds, at level 18. Use this for ANY on/off, pulse, tease or interval request; just give the seconds as plain numbers (halves like 0.5 are fine) and the app builds the rhythm exactly. Duration can be up to 3600 seconds; the app restarts it every 5 minutes for you, so never add AFTER tags to keep a rhythm going. Works on all three toys (e.g. [TOY Hush 2 rhythm on 2 off 10 for 600 at 12]).\n[TOY Gemini pattern 3;6;9;12;15;18;20 4000 280] = custom shape for anything that isn\u2019t plain on/off: levels 0-20 separated by ;, milliseconds per step, total seconds (max 300). At most 50 levels. Never use pattern for on/off rhythms; use rhythm instead.\n[STOP] = stop all toys.\nRhythms and patterns run on the toy itself and repeat for the whole duration from one tag. A new toy tag for the same toy replaces whatever it is doing, so don\u2019t send a second tag for that toy unless you mean to change it. Examples: tease = [TOY Gemini rhythm on 1 off 15 for 300 at 18]; steady pulsing = [TOY Gemini rhythm on 2 off 2 for 120 at 16]; heartbeat = [TOY Gemini pattern 16;0;16;0;0;0 250 60]; build-up = [TOY Gemini pattern 3;6;9;12;15;18;20 4000 280]. Read his time carefully: \"5 minutes\" = for 300, \"10 minutes\" = for 600. The results list below shows exactly what each toy actually ran; if it doesn\u2019t match what he asked, say so and fix it.\nDelayed commands: [AFTER 90: TOY Gemini 10 30] or [AFTER 300: STOP] runs that command that many seconds later (max 3600), even if he doesn\u2019t reply. Use these to surprise him, to end things on time, or to schedule a sequence.\nPresets are Gemini only; patterns and plain vibrate work on all three. Use at most four toy or AFTER tags per message. Results of recent commands: '+(toyLog.length?toyLog.join('; '):'none yet')+'.';
+  return '\n\nToy control: you CAN control these connected toys: '+c.map(t=>t.n+(L==='discreet'?' (quiet: level '+(t.dmax||5)+' max)':'')).join(', ')+'.'+(L==='discreet'?' He said yes until '+hm(sit().okUntil)+'; keep it discreet.':'')+' What they are: Gemini = vibrating nipple clamps (a pair, worn on his nipples; NOT a cock ring); Hush 2 = vibrating butt plug; Tenera 2 = air-pulse suction toy. Put a tag anywhere in your message; the page hides it and runs it. You really can do this: never tell him you can\u2019t control the toys or ask him to work them himself. If a command fails, the result below says so; try once more, then carry on without it:\n[TOY Gemini 8 20] = vibrate Gemini at level 8 (0-20) for 20 seconds (max 300).\n[TOY Gemini preset wave 30] = built-in pattern (pulse, wave, fireworks, earthquake) for 30 seconds. Gemini only.\n[TOY Gemini rhythm on 1 off 15 for 300 at 18] = ON/OFF RHYTHM: buzz 1 second, rest 15 seconds, repeating for 300 seconds, at level 18. Use this for ANY on/off, pulse, tease or interval request; just give the seconds as plain numbers (halves like 0.5 are fine) and the app builds the rhythm exactly. Duration can be up to 3600 seconds; the app restarts it every 5 minutes for you, so never add AFTER tags to keep a rhythm going. Works on all three toys (e.g. [TOY Hush 2 rhythm on 2 off 10 for 600 at 12]).\n[TOY Gemini pattern 3;6;9;12;15;18;20 4000 280] = custom shape for anything that isn\u2019t plain on/off: levels 0-20 separated by ;, milliseconds per step, total seconds (max 300). At most 50 levels. Never use pattern for on/off rhythms; use rhythm instead.\n[STOP] = stop all toys.\nRhythms and patterns run on the toy itself and repeat for the whole duration from one tag. A new toy tag for the same toy replaces whatever it is doing, so don\u2019t send a second tag for that toy unless you mean to change it. Examples: tease = [TOY Gemini rhythm on 1 off 15 for 300 at 18]; steady pulsing = [TOY Gemini rhythm on 2 off 2 for 120 at 16]; heartbeat = [TOY Gemini pattern 16;0;16;0;0;0 250 60]; build-up = [TOY Gemini pattern 3;6;9;12;15;18;20 4000 280]. Read his time carefully: \"5 minutes\" = for 300, \"10 minutes\" = for 600. The results list below shows exactly what each toy actually ran; if it doesn\u2019t match what he asked, say so and fix it.\nDelayed commands: [AFTER 90: TOY Gemini 10 30] or [AFTER 300: STOP] runs that command that many seconds later (max 3600), even if he doesn\u2019t reply. Use these to surprise him, to end things on time, or to schedule a sequence.\nPresets are Gemini only; patterns and plain vibrate work on all three. Use at most four toy or AFTER tags per message. Results of recent commands: '+(toyLog.length?toyLog.join('; '):'none yet')+'.';
 }
 async function runToyTags(reply,fromLater){
   if(!settings.adaCtl)return;const tags=[...reply.matchAll(TOYTAG)].slice(0,4);
   for(const m of tags){
     let f,label;
     if(m[16]){f={action:'GEMINI_STOP'};label='All toys stopped';if(!fromLater&&later.some(x=>x.k==='toy')){later=later.filter(x=>x.k!=='toy');saveLater()}}
-    else if(!toysPrivOk()){logToy('Blocked: he isn\u2019t Private, so no app toys');note('Toy command blocked: you\u2019re not set to Private');continue}
+    else if(!toysPrivOk(connectedLov().find(x=>lovKey(x.n)===lovKey(m[1]||'')))){const L=sitLevel();logToy(L==='beside'?'Blocked: someone is beside him':toyWin()?'Blocked: that toy isn\u2019t marked discreet OK':'Blocked: he hasn\u2019t said yes (use ask_toys)');note('Toy command blocked ('+(L==='beside'?'beside someone':'discreet')+')');continue}
     else{const t=connectedLov().find(x=>lovKey(x.n)===lovKey(m[1]||''));if(!t&&toys.some(x=>lovKey(x.n)&&lovKey(x.n)===lovKey(m[1]||''))){logToy((m[1]||'?')+' isn\u2019t connected right now (not ticked Connected), skipped');note((m[1]||'Toy')+' isn\u2019t connected');continue}
       if(!t){logToy((m[1]||'?')+' isn\u2019t a toy the app knows, skipped');note((m[1]||'Toy')+' isn\u2019t one of your app toys');continue}
-      const k=lovKey(t.n);
+      const k=lovKey(t.n),cap=sitLevel()==='private'?20:Math.max(1,Math.min(20,+t.dmax||5));
       if(!fromLater){const pre='[TOY '+t.n+' rhythm';const n0=later.length;later=later.filter(x=>!(x.k==='toy'&&x.cmd.startsWith(pre)));if(later.length!==n0)saveLater()}
-      if(m[2]){if(k!=='GEMINI')continue;const sec=Math.min(300,+m[4]||10);f={action:'GEMINI_PRESET',confirmation:'YES',name:m[3].toLowerCase(),duration_s:String(sec)};label=t.n+': '+m[3].toLowerCase()+' for '+sec+'s'}
-      else if(m[5]){const sec=Math.min(300,+m[8]||10);f={action:k+'_PATTERN',confirmation:'YES',strengths:m[6].split(';').map(x=>Math.min(20,+x||0)).join(';'),interval_ms:String(Math.max(100,+m[7])),duration_s:String(sec)};label=t.n+': pattern '+(f.strengths.length>40?f.strengths.slice(0,40)+'\u2026':f.strengths)+' every '+f.interval_ms+'ms for '+sec+'s'}
-      else if(m[11]){const lvl=Math.min(20,Math.max(1,+m[15]||10)),total=Math.min(3600,Math.max(1,+m[14]||60)),sec=Math.min(300,total);const r=buildRhythm(+m[12],+m[13]);
+      if(m[2]){if(k!=='GEMINI')continue;if(cap<20){logToy('Preset skipped: presets can\u2019t be kept quiet (use a level)');continue}const sec=Math.min(300,+m[4]||10);f={action:'GEMINI_PRESET',confirmation:'YES',name:m[3].toLowerCase(),duration_s:String(sec)};label=t.n+': '+m[3].toLowerCase()+' for '+sec+'s'}
+      else if(m[5]){const sec=Math.min(300,+m[8]||10);f={action:k+'_PATTERN',confirmation:'YES',strengths:m[6].split(';').map(x=>Math.min(cap,+x||0)).join(';'),interval_ms:String(Math.max(100,+m[7])),duration_s:String(sec)};label=t.n+': pattern '+(f.strengths.length>40?f.strengths.slice(0,40)+'\u2026':f.strengths)+' every '+f.interval_ms+'ms for '+sec+'s'}
+      else if(m[11]){const lvl=Math.min(cap,Math.max(1,+m[15]||10)),total=Math.min(3600,Math.max(1,+m[14]||60)),sec=Math.min(300,total);const r=buildRhythm(+m[12],+m[13]);
         const st=Array(r.nOn).fill(lvl).concat(Array(r.nOff).fill(0)).join(';');
         f={action:k+'_PATTERN',confirmation:'YES',strengths:st,interval_ms:String(r.step),duration_s:String(sec)};
         label=t.n+': '+(r.nOn*r.step/1000)+'s on / '+(r.nOff*r.step/1000)+'s off at level '+lvl+' for '+sec+'s';
         for(let left=total-300,at=300;left>0;left-=300,at+=300)later.push({k:'toy',due:Date.now()+at*1000,cmd:'[TOY '+t.n+' rhythm on '+m[12]+' off '+m[13]+' for '+Math.min(300,left)+' at '+lvl+']'});
         if(total>300){label+=' (repeats until '+Math.round(total/60)+' min)';saveLater();startLater()}}
-      else{const lvl=Math.min(20,+m[9]||0),sec=Math.min(300,Math.max(1,+m[10]||5));f={action:k+'_VIBRATE',confirmation:'YES',intensity:String(lvl),duration_s:String(sec)};label=t.n+': level '+lvl+' for '+sec+'s'}}
+      else{const lvl=Math.min(cap,+m[9]||0),sec=Math.min(300,Math.max(1,+m[10]||5));f={action:k+'_VIBRATE',confirmation:'YES',intensity:String(lvl),duration_s:String(sec)};label=t.n+': level '+lvl+' for '+sec+'s'}}
     const r=await toyCall(f);const ok=toyOk(r);logToy(label+(ok?' (done)':' (failed: '+toyWhy(r)+')'));
     note((ok?'💗 ':'⚠️ ')+label+(ok?'':' — '+toyWhy(r)));
   }
@@ -920,11 +925,12 @@ function saveToys(){store.set('toys',toys);toysTouch();renderToys()}
 function toyNotesText(){const l=toys.filter(t=>t.note&&t.note.trim()).map(t=>t.n+': '+t.note.trim().slice(0,800));const c=(store.get('coyoteNote','')||'').trim();if(c)l.push('Coyote 3: '+c.slice(0,800));
   return l.length?'\n- HIS NOTES ON HIS TOYS (his own words; follow them exactly, they beat your assumptions): '+l.join(' | '):''}
 function toyRow(t){const d=document.createElement('div');d.className='toy';
-    d.innerHTML='<b></b>'+(t.online&&!lovKey(t.n)?'<span class="tag">app</span>':'')+'<label><input type="checkbox" class="w"> Wearing</label>'+(t.online?'<label><input type="checkbox" class="c"> Connected</label>':'')+'<button class="nb'+(t.note&&t.note.trim()?' has':'')+'">Notes</button><button class="x" aria-label="Remove">✕</button>';
+    d.innerHTML='<b></b>'+(t.online&&!lovKey(t.n)?'<span class="tag">app</span>':'')+'<label><input type="checkbox" class="w"> Wearing</label>'+(t.online?'<label><input type="checkbox" class="c"> Connected</label>':'')+(t.online&&lovKey(t.n)?'<label><input type="checkbox" class="dc"> Discreet OK</label><label>quiet max <input type="number" class="dm" min="1" max="20" inputmode="numeric" style="width:3.4em;font-size:16px;padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit">/20</label>':'')+'<button class="nb'+(t.note&&t.note.trim()?' has':'')+'">Notes</button><button class="x" aria-label="Remove">✕</button>';
     d.querySelector('b').textContent=t.n;
     d.querySelector('.nb').onclick=()=>{let ta=d.querySelector('.nt');if(ta){ta.remove();return}ta=document.createElement('textarea');ta.className='nt';ta.placeholder='Anything Vesper must know when she uses this (e.g. shows through clothes, takes 40 min to bite)';ta.value=t.note||'';ta.oninput=()=>{t.note=ta.value.slice(0,800);store.set('toys',toys);toysTouch();d.querySelector('.nb').classList.toggle('has',!!t.note.trim())};d.appendChild(ta);ta.focus()};
     const w=d.querySelector('.w');w.checked=!!t.wear;w.onchange=()=>{t.wear=w.checked;saveToys()};
     const c=d.querySelector('.c');if(c){c.checked=!!t.conn;c.onchange=()=>{t.conn=c.checked;saveToys()}}
+    const dc=d.querySelector('.dc');if(dc){dc.checked=!!t.disc;dc.onchange=()=>{t.disc=dc.checked;saveToys()};const dm=d.querySelector('.dm');dm.value=t.dmax||5;dm.onchange=()=>{t.dmax=Math.max(1,Math.min(20,Math.round(+dm.value||5)));dm.value=t.dmax;store.set('toys',toys);toysTouch()}}
     d.querySelector('.x').onclick=()=>{if(confirmRemove(d)){toys.splice(toys.indexOf(t),1);saveToys()}};
     return d}
 function renderToys(){
@@ -1061,12 +1067,18 @@ const MODES_LOW=['study partner','teasing','daring','planning together'],MODES_P
 const PRIV_HOURS=3;
 function sit(){if(!ledger.sit)ledger.sit={priv:false,privAt:0,privUntil:0,mode:'',modeAt:0,modeUntil:0};const z=ledger.sit;
   if(z.priv&&z.privUntil&&Date.now()>z.privUntil){z.priv=false;z.privAt=z.privUntil;z.mode='';z.lapsed=true;saveLedger()}
-  if(z.mode&&z.modeUntil&&Date.now()>z.modeUntil){z.mode='';saveLedger()}return z}
+  if(z.mode&&z.modeUntil&&Date.now()>z.modeUntil){z.mode='';saveLedger()}
+  if(z.beside&&Date.now()>(+z.besideUntil||0)){z.beside=false;z.besideUntil=0;saveLedger()}
+  if(z.okUntil&&Date.now()>z.okUntil){z.okUntil=0;saveLedger();if(!z.priv)setTimeout(toysHalt,0)}
+  return z}
+function sitLevel(){const z=sit();return z.priv?'private':z.beside?'beside':'discreet'}
+function toyWin(){const z=sit();return !z.priv&&!z.beside&&+z.okUntil>Date.now()}
+function toysHalt(){try{runToyTags('[STOP]')}catch(e){}try{if(estimSt.at&&(estimSt.a||estimSt.b||estimSt.ta||estimSt.tb))estimSend({action:'stop'})}catch(e){}}
 function hm(t){return new Date(t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'})}
-function sitBar(){const z=sit();$('privBtn').textContent=z.priv?'🔓 Private':'🔒 Not private';$('privBtn').classList.toggle('primary',!!z.priv);
+function sitBar(){const z=sit(),L=sitLevel();$('privBtn').textContent=L==='private'?'🔓 Private':L==='beside'?'👥 Beside someone':'🤫 Discreet'+(toyWin()?' · toys on till '+hm(z.okUntil):'');$('privBtn').classList.toggle('primary',L==='private');
   $('modeTxt').textContent=z.mode?'Mode: '+z.mode+(z.modeUntil?' until '+hm(z.modeUntil):''):'Mode: not set yet'}
 function sitText(){const z=sit(),now=Date.now(),opts=(z.priv?MODES_PRIV:MODES_LOW).join(', ');
-  let t='\n\nSITUATION BOARD (set by Tim\u2019s button; this is the truth, don\u2019t guess):\n- Privacy: '+(z.priv?'PRIVATE since '+hm(z.privAt)+' (he tapped Private; it switches back by itself at '+hm(z.privUntil)+' unless he renews it). He\u2019s alone: you can go hard.':'NOT PRIVATE'+(z.privAt?' since '+hm(z.privAt):'')+'. Family may be around: AROUND THE HOUSE mode only (in his head, under his clothes, on his phone, behind a locked bathroom door).');
+  let t='\n\nSITUATION BOARD (set by Tim\u2019s button; this is the truth, don\u2019t guess):\n- Privacy: '+(z.priv?'PRIVATE since '+hm(z.privAt)+' (he tapped Private; it switches back by itself at '+hm(z.privUntil)+' unless he renews it). He\u2019s alone: you can go hard.':(z.beside?'BESIDE SOMEONE until '+hm(z.besideUntil)+': someone is right next to him. Nothing that could be seen or heard, no toys, keep messages short and innocent-looking on a glance; flirt in his head only.':'DISCREET (not alone; he could be at home with family, out, or in the car). Discreet play is ON: secret teasing, whispered orders on his phone, small dares nobody else would notice, things under his clothes. Be sly and wicked, not shy. Toys: '+(toyWin()?'HE SAID YES: discreet toys are open until '+hm(z.okUntil)+' at their quiet levels.':'locked until he says yes: use ask_toys to ask (he gets Yes / Not now buttons). Never assume a yes.')));
   t+='\n- Your mode: '+(z.mode?z.mode.toUpperCase()+' (since '+hm(z.modeAt)+(z.modeUntil?', until '+hm(z.modeUntil):'')+'). Stay in this one mode: every reply should feel like it. Change only if the situation changes, he asks for something different, or it runs out.':'none set. Pick one now with set_mode and say nothing about it.');
   t+='\n- Modes for this situation: '+opts+'.';return t}
 async function sitTurn(text){history.push({who:'me',hide:true,text});saveHistory();if(busy||!apiKey)return;busy=true;
@@ -1077,11 +1089,24 @@ async function sitTell(){if(!syncOn())return;
       const r=await fetch(HELPER+'/chat',{method:'PUT',keepalive:new Blob([body]).size<60000,headers:{'Content-Type':'application/json','X-Code':syncCode},body});if(r.ok)return}catch(e){}
     if(!i)await new Promise(r=>setTimeout(r,3000))}
   if(!sit().priv)toast('Couldn\u2019t tell the helper you\u2019re not private. Keep the app open and check your internet.')}
-$('privBtn').onclick=()=>{const z=sit(),now=Date.now();
-  if(z.priv){z.priv=false;z.privAt=now;z.privUntil=0;z.mode='';z.modeAt=0;saveLedger();sitBar();try{act('tool','Tim tapped Not private')}catch(e){}sitTell();
-    sitTurn('[The app: Tim just tapped NOT PRIVATE. Someone may be around now. Wrap up any private play in one short, discreet line, stop anything that could be seen or heard, and pick a low-privacy mode with set_mode.]')}
-  else{z.priv=true;z.privAt=now;z.privUntil=now+PRIV_HOURS*3600000;z.lapsed=false;z.mode='';z.modeAt=0;saveLedger();sitBar();try{act('tool','Tim tapped Private')}catch(e){}sitTell();
-    sitTurn('[The app: Tim just tapped PRIVATE. He\u2019s alone for now (it switches back after '+PRIV_HOURS+' hours unless he renews it). Pick a private mode with set_mode (usually warm-up first), then greet him and start: ask how long he has if you don\u2019t know, and use whatever you\u2019ve been planning.]')}};
+$('privBtn').onclick=()=>{const p=$('sitPick');p.hidden=!p.hidden};
+document.querySelectorAll('#sitPick button').forEach(b=>b.onclick=()=>{$('sitPick').hidden=true;sitSet(b.dataset.l)});
+function sitSet(L){const z=sit(),now=Date.now(),was=sitLevel();if(L===was&&L!=='private'&&L!=='beside')return;
+  if(L==='private'){z.priv=true;z.beside=false;z.privAt=now;z.privUntil=now+PRIV_HOURS*3600000;z.lapsed=false;z.okUntil=0;z.mode='';z.modeAt=0;saveLedger();sitBar();try{act('tool','Tim tapped Private')}catch(e){}sitTell();
+    sitTurn('[The app: Tim just tapped PRIVATE. He\u2019s alone for now (it switches back after '+PRIV_HOURS+' hours unless he renews it). Pick a private mode with set_mode (usually warm-up first), then greet him and start: ask how long he has if you don\u2019t know, and use whatever you\u2019ve been planning.]');return}
+  if(L==='beside'){z.priv=false;z.beside=true;z.besideUntil=now+3600000;z.okUntil=0;if(was==='private'){z.privAt=now;z.privUntil=0;z.mode='';z.modeAt=0}saveLedger();sitBar();toysHalt();try{act('tool','Tim tapped Beside someone')}catch(e){}sitTell();
+    sitTurn('[The app: Tim just tapped BESIDE SOMEONE: someone is right next to him for up to an hour. All toys are stopped and locked. Reply with one short, innocent-looking line at most; nothing that could be seen or heard.]');return}
+  z.priv=false;z.beside=false;z.besideUntil=0;z.okUntil=0;if(was==='private'){z.privAt=now;z.privUntil=0;z.mode='';z.modeAt=0;toysHalt()}saveLedger();sitBar();try{act('tool','Tim tapped Discreet')}catch(e){}sitTell();
+  sitTurn(was==='private'?'[The app: Tim just tapped DISCREET. He isn\u2019t alone any more. Wrap up private play in one short discreet line (toys are stopped), then switch to sly discreet play and pick a low-privacy mode with set_mode.]':'[The app: Tim switched back to DISCREET: discreet play is on again. Toys stay locked until you ask with ask_toys and he taps Yes.]')}
+/* Discreet: she asks, he taps Yes / Not now; Yes opens the discreet toys for TOY_WIN minutes */
+const TOY_WIN=15;
+function toyAsk(q){const d=document.createElement('div');d.className='note memask';d.style.whiteSpace='pre-wrap';d.textContent='Vesper asks: '+(q||'Can I use your toys now?');
+  const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;justify-content:center;margin-top:8px';
+  const mk=(lbl,pri,fn)=>{const b=document.createElement('button');b.className='btn'+(pri?' primary':'');b.textContent=lbl;b.onclick=()=>{row.remove();d.classList.remove('memask');fn()};return b};
+  row.appendChild(mk('Yes ('+TOY_WIN+' min)',true,()=>{const z=sit();if(z.priv||z.beside){d.appendChild(document.createTextNode('\n(Not needed now.)'));return}z.okUntil=Date.now()+TOY_WIN*60000;saveLedger();sitBar();try{act('tool','Tim said YES to discreet toys until '+hm(z.okUntil))}catch(e){}
+    d.appendChild(document.createTextNode('\n\u2714 Toys open until '+hm(z.okUntil)+'.'));sitTurn('[The app: Tim tapped YES. Discreet toys are open until '+hm(z.okUntil)+', each at its quiet level. Use them now; when the time is up they stop and lock by themselves.]')}));
+  row.appendChild(mk('Not now',false,()=>{try{act('tool','Tim said NOT NOW to discreet toys')}catch(e){}d.appendChild(document.createTextNode('\nNot now.'));sitTurn('[The app: Tim tapped NOT NOW. Drop the toys for now without sulking and keep teasing him other ways. Don\u2019t ask again for a while.]')}));
+  d.appendChild(row);chat.appendChild(d);chat.scrollTop=chat.scrollHeight;try{wake()}catch(e){}}
 setInterval(sitBar,60000);setTimeout(sitBar,0);
 function sealText(){const z=ledger&&ledger.seal;if(!z)return '';
   return z.state==='waiting'?'\n\nSEAL: waiting for Tim to send the seal photo (code '+z.code+' on tape across '+z.what+'). The next camera photo he sends becomes the seal photo.'
@@ -1278,12 +1303,12 @@ let chatT=null,chatCleared=store.get('chatCleared',0);
 function chatSoon(){if(!syncOn())return;clearTimeout(chatT);chatT=setTimeout(syncChat,2000)}
 async function syncChat(){if(!syncOn())return;if(busy){chatSoon();return}
   const before=history.map(m=>m.id).join();
-  try{const r=await fetch(HELPER+'/chat',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({history:history.slice(-60),cleared:chatCleared,persona,cage,plan,ledger,toys:{at:toysAt,list:toys,coy:store.get('coyoteNote','')}})});
+  try{const r=await fetch(HELPER+'/chat',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({history:history.slice(-60),cleared:chatCleared,persona,cage,plan,ledger,toys:{at:toysAt,list:toys,coy:store.get('coyoteNote',''),cd:store.get('coyDisc',false),cm:store.get('coyDmax',30)}})});
     if(!r.ok)return;const d=await r.json();if(!d||!Array.isArray(d.history))return;
     if(busy||history.map(m=>m.id).join()!==before){chatSoon();return}
     if(d.cage&&(+d.cage.at||0)>(+cage.at||0)){cage=d.cage;store.set('cage',cage)}
     if(d.plan&&(+d.plan.at||0)>(+plan.at||0)){plan=d.plan;store.set('plan',plan)}
-    if(d.toys&&Array.isArray(d.toys.list)&&(+d.toys.at||0)>toysAt){toys=d.toys.list;store.set('toys',toys);toysAt=+d.toys.at;store.set('toysAt',toysAt);store.set('coyoteNote',d.toys.coy||'');const cn=$('coyNote');if(cn&&document.activeElement!==cn)cn.value=d.toys.coy||'';if(!document.querySelector('.toy .nt'))renderToys()}
+    if(d.toys&&Array.isArray(d.toys.list)&&(+d.toys.at||0)>toysAt){toys=d.toys.list;store.set('toys',toys);toysAt=+d.toys.at;store.set('toysAt',toysAt);store.set('coyoteNote',d.toys.coy||'');if('cd' in d.toys){store.set('coyDisc',!!d.toys.cd);store.set('coyDmax',+d.toys.cm||30);const a=$('coyDisc'),b=$('coyDmax');if(a)a.checked=!!d.toys.cd;if(b)b.value=+d.toys.cm||30}const cn=$('coyNote');if(cn&&document.activeElement!==cn)cn.value=d.toys.coy||'';if(!document.querySelector('.toy .nt'))renderToys()}
     if('wake' in d){hwake=d.wake;store.set('hwake',hwake)}
     if(d.ledger&&(+d.ledger.at||0)>(+ledger.at||0)){ledger=d.ledger;store.set('ledger',ledger)}
     if(typeof d.growthText==='string'){growthTxt=d.growthText;store.set('growthTxt',growthTxt)}
@@ -1495,6 +1520,8 @@ setTimeout(()=>{try{
   $('xtStop').onclick=async()=>{const r=await estimSend({action:'stop'});toast(r.ok?'Coyote stopped':'Stop didn\u2019t go through')};
   $('xtCopy').onclick=async()=>{try{const t=await (await fetch('xtoys/planner-bridge.json',{cache:'no-store'})).text();await navigator.clipboard.writeText(t);toast('Script copied')}catch(e){toast('Couldn\u2019t copy. Use Download instead.')}};
   estimRouteShow();
+  $('coyDisc').checked=store.get('coyDisc',false);$('coyDisc').onchange=e=>{store.set('coyDisc',e.target.checked);toysTouch()};
+  $('coyDmax').value=store.get('coyDmax',30);$('coyDmax').onchange=e=>{const v=Math.max(1,Math.min(100,Math.round(+e.target.value||30)));e.target.value=v;store.set('coyDmax',v);toysTouch()};
   $('coyNote').value=store.get('coyoteNote','');$('coyNote').oninput=e=>{store.set('coyoteNote',e.target.value.slice(0,800));toysTouch()};
   document.querySelectorAll('input[name=estimRoute]').forEach(x=>x.onchange=async()=>{if(!x.checked)return;store.set('estimRoute',x.value);estimRouteShow();const d=await dgPost('/estim/route',{route:x.value});toast(d.ok?(x.value==='dglab'?'Coyote: DG-LAB app on the phone':'Coyote: XToys'):'Saved here, but the helper didn\u2019t hear it')});
   $('dgShow').onclick=async()=>{if(!syncOn()){toast('Connect this device to the helper first');return}const d=await dgGet();if(!d||!d.qr)return;
@@ -1661,6 +1688,7 @@ const TOOLS=[
  {type:'function',function:{name:'orgasm_permission',description:'Decide whether Tim may orgasm today, based on the ledger (or attitude). He sees your message, not this record.',parameters:{type:'object',properties:{allowed:{type:'boolean'},reason:{type:'string'}},required:['allowed']}}},
  {type:'function',function:{name:'used_note',description:'Call when one of your notes actually shaped what you just did or said. Notes that keep getting used become permanent; unused ones fade after a month.',parameters:{type:'object',properties:{number:{type:'number'}},required:['number']}}},
  {type:'function',function:{name:'forget_note',description:'Remove one of your notes that is wrong or out of date, by its number.',parameters:{type:'object',properties:{number:{type:'number'}},required:['number']}}},
+ {type:'function',function:{name:'ask_toys',description:'When he is DISCREET (not alone) and you want to use his toys or the Coyote: ask him. He gets Yes / Not now buttons; Yes opens his discreet toys for 15 minutes at their quiet levels. Make the question tempting, but never assume a yes. Not needed when he is Private; not allowed when someone is beside him.',parameters:{type:'object',properties:{question:{type:'string',description:'Your question to him, one short line'}},required:['question']}}},
  {type:'function',function:{name:'set_mode',description:'Set your one mode for a stretch (shown to Tim at the top of the app). Not private: study partner, teasing, daring, planning together. Private: warm-up, in charge, ruthless, aftercare. Hold it until it runs out, the situation changes or he asks for something different.',parameters:{type:'object',properties:{mode:{type:'string',enum:MODES_LOW.concat(MODES_PRIV)},hours:{type:'number',description:'How long to hold it (0.5 to 12). Default 3.'}},required:['mode']}}},
  {type:'function',function:{name:'view_photo',description:'Look at a photo yourself: one in your collection (number = its #n) or one of the last 4 he sent, kept or not (recent = 1 for the latest, 2 for the one before\u2026). Use it to look again before you judge or to compare. Max 2 per turn. Tim does not see this; use [SHOW n] to show him.',parameters:{type:'object',properties:{number:{type:'integer'},recent:{type:'integer'}}}}},
  {type:'function',function:{name:'keep_photo',description:'Keep one of his recent photos in your collection (recent = 1 for the one he just sent, up to 4). The app answers with its #n, so you know it worked. Use this, not words, whenever you say you are keeping a photo.',parameters:{type:'object',properties:{caption:{type:'string',description:'A short caption'},recent:{type:'integer'}}}}},
@@ -1694,6 +1722,11 @@ async function runTool(name,a){
     addTimer(sec,a.label);later=later.slice(-20);saveLater();startLater();return 'Timer set: '+(sec>=60?fmtMins(sec/60):sec+' seconds')+(a.label?' ("'+String(a.label).slice(0,60)+'")':'')+'. He sees it counting down; you\u2019ll be told when it ends.'}
   if(name==='cancel_photo_check'){if(!check)return 'There was no photo check to cancel.';clearCheck();return 'Photo check cancelled.'}
   if(name==='estim'){if(locked)return 'Nothing ran: VOIDLOCK is active.';if(!store.get('estimOn',false))return 'Nothing ran: Tim hasn\u2019t switched on Coyote control in his settings.';
+    const LV=sitLevel();
+    if(a.action!=='stop'&&a.action!=='pause'){if(LV==='beside')return 'Nothing ran: someone is right beside him; the Coyote is locked.';
+      if(LV==='discreet'){if(!toyWin())return 'Nothing ran: he hasn\u2019t said yes. Ask first with ask_toys.';if(!store.get('coyDisc',false))return 'Nothing ran: the Coyote isn\u2019t marked discreet OK; only when he\u2019s Private.'}}
+    const dcap=LV==='discreet'?store.get('coyDmax',30):100,cl=v=>v==null?v:Math.min(dcap,+v||0);
+    if(dcap<100){a=Object.assign({},a,{a:cl(a.a),b:cl(a.b),level:cl(a.level)});if(a.action==='spank'){const n=Math.max(1,+a.count||5);a.step=Math.max(0,Math.min(+a.step||0,(dcap-(+a.level||0))/Math.max(1,n-1)))}}
     const dgr=estimRoute()==='dglab';let m;
     if(a.action==='zap')m={action:'zap',ch:a.ch||'a',level:a.level,secs:a.secs};
     else if(a.action==='spank')m={action:'spank',ch:a.ch||'a',level:a.level,count:a.count,gap:a.gap,step:a.step};
@@ -1751,6 +1784,8 @@ async function runTool(name,a){
     try{const res=await fetch(HELPER+'/photos',{method:'POST',headers:phHead(),body:JSON.stringify({data:ph.data,cap:String(a.caption||'').trim().slice(0,120),at:ph.at,cam:ph.cam})});const e=await res.json();if(!res.ok)throw e;
       ph.n=e.n;phCache[e.n]={...e,data:ph.data};if(lastPhoto&&lastPhoto.data===ph.data)lastPhoto=null;phRefresh();toast('Vesper kept photo #'+e.n);return 'Kept as #'+e.n+(e.cap?' "'+e.cap+'"':'')+'.'}
     catch(e){return 'Keeping FAILED'+(e&&e.error==='collection full'?': your collection is full, drop some first':'')+'.'}}
+  if(name==='ask_toys'){const L=sitLevel();if(L==='private')return 'Not needed: he is Private, the toys are yours.';if(L==='beside')return 'Not now: someone is right beside him. Don\u2019t ask until that changes.';if(toyWin())return 'He already said yes: toys are open until '+hm(sit().okUntil)+'.';
+    toyAsk(String(a.question||'').slice(0,200));return 'Asked. He sees Yes / Not now buttons; you\u2019ll be told his answer. Carry on talking meanwhile; don\u2019t send toy commands until he says yes.'}
   if(name==='set_mode'){const z=sit(),m=String(a.mode||'').toLowerCase(),ok=z.priv?MODES_PRIV:MODES_LOW;
     if(!ok.includes(m))return 'Not set: "'+a.mode+'" isn\u2019t a mode for now. He is '+(z.priv?'PRIVATE':'NOT PRIVATE')+', so choose one of: '+ok.join(', ')+'.';
     const h=Math.max(0.5,Math.min(12,+a.hours||3));z.mode=m;z.modeAt=Date.now();z.modeUntil=Date.now()+h*3600000;saveLedger();sitBar();try{act('tool','Mode: '+m+' for '+h+'h')}catch(e){}

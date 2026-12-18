@@ -69,7 +69,8 @@ export function freshBoard(text, sit, now = Date.now()) {
   const mode = modes.includes(z.mode) && +z.modeUntil > now ? z.mode : "";
   const b = "\n\nSITUATION BOARD (set by Tim\u2019s button, checked just now; this is the truth, don\u2019t guess, and it beats anything older in the chat):\n- Privacy: " +
     (priv ? "PRIVATE until " + stamp(+z.privUntil) + " (he tapped Private)."
-      : "NOT PRIVATE. Family may be around: AROUND THE HOUSE mode only (in his head, under his clothes, on his phone, behind a locked bathroom door).") +
+      : z.beside && +z.besideUntil > now ? "BESIDE SOMEONE until " + stamp(+z.besideUntil) + ": someone is right next to him. Nothing that could be seen or heard, no toys; keep any message short and innocent-looking."
+      : "DISCREET (not alone; at home with family, out, or in the car). Discreet play is ON: secret teasing, small dares nobody else would notice. Toys stay locked until he says yes in the app.") +
     "\n- Your mode: " + (mode ? mode.toUpperCase() + ", until " + stamp(+z.modeUntil) + "." : "none set. Choose one of the modes below for this message.") +
     "\n- Modes for this situation: " + modes.join(", ") + ".";
   return text.replace(BOARD, "") + b;

@@ -205,7 +205,7 @@ export default {
       // toy list with Tim's notes (and the Coyote note): newest wins
       const bt = body.toys && typeof body.toys === "object" && Array.isArray(body.toys.list) ? body.toys : null;
       merged.toys = bt && (+bt.at || 0) > (+(old.toys && old.toys.at) || 0)
-        ? { at: +bt.at, coy: String(bt.coy || "").slice(0, 800), list: bt.list.slice(0, 100).filter(t => t && typeof t.n === "string").map(t => ({ n: t.n.slice(0, 80), online: !!t.online, wear: !!t.wear, conn: !!t.conn, note: String(t.note || "").slice(0, 800) })) }
+        ? { at: +bt.at, coy: String(bt.coy || "").slice(0, 800), list: bt.list.slice(0, 100).filter(t => t && typeof t.n === "string").map(t => ({ n: t.n.slice(0, 80), online: !!t.online, wear: !!t.wear, conn: !!t.conn, note: String(t.note || "").slice(0, 800), disc: !!t.disc, dmax: Math.max(1, Math.min(20, Math.round(+t.dmax || 5))) })), cd: !!bt.cd, cm: Math.max(1, Math.min(100, Math.round(+bt.cm || 30))) }
         : old.toys;
       const bl = body.ledger && typeof body.ledger === "object" ? body.ledger : null;
       merged.ledger = bl && (+bl.at || 0) > (+(old.ledger && old.ledger.at) || 0) ? bl : old.ledger;
