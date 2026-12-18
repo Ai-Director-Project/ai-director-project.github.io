@@ -708,7 +708,9 @@ let hushT=null;
 function wake(){chat.classList.remove('hush');clearTimeout(hushT);const sec=+(store.get('hideSec',0));if(sec)hushT=setTimeout(()=>{if(!busy&&document.activeElement!==$('input'))chat.classList.add('hush')},sec*1000)}
 chat.addEventListener('click',wake);$('input').addEventListener('focus',wake);
 const TAG=/\[PHOTO(?:\s+(now|\d{1,4}(?:\.\d+)?))?(?:\s*(h|hr|hrs|hours?|m|min|mins|minutes?)\b)?(?:\s+(front|back))?\s*\]/i;
-function clean(t){return String(t).replace(/\[sent [^\]]{0,40}\]\s*/gi,'').replace(new RegExp(TAG.source,'gi'),'').replace(/\[(?:TOY [^\]]*|STOP|CHECKIN|NOTE:[^\]]*|TIMER [^\]]*|AFTER [^\]]*|RELEASE|OPEN BOX|KEEP(?::[^\]]*)?|SHOW[ #0-9,]*|DROP[ #0-9,]*|BACKGROUND[^\]]*|QUIET|WAKE[^\]]*|RESULT[^\]]*)\]/gi,'').replace(/[ \t]{2,}/g,' ').trim()}
+/* 19 Dec: xAI speech tags (her voice only; never shown) */
+const SP_RE=/\[(?:pause|long-pause|hum-tune|laugh|chuckle|giggle|cry|tsk|tongue-click|lip-smack|breath|inhale|exhale|sigh)\]|<\/?(?:soft|whisper|loud|build-intensity|decrease-intensity|higher-pitch|lower-pitch|slow|fast|sing-song|singing|emphasis)>/gi;
+function clean(t){return String(t).replace(SP_RE,'').replace(/\[sent [^\]]{0,40}\]\s*/gi,'').replace(new RegExp(TAG.source,'gi'),'').replace(/\[(?:TOY [^\]]*|STOP|CHECKIN|NOTE:[^\]]*|TIMER [^\]]*|AFTER [^\]]*|RELEASE|OPEN BOX|KEEP(?::[^\]]*)?|SHOW[ #0-9,]*|DROP[ #0-9,]*|BACKGROUND[^\]]*|QUIET|WAKE[^\]]*|RESULT[^\]]*)\]/gi,'').replace(/[ \t]{2,}/g,' ').trim()}
 function renderMsg(m){const tx=clean(m.text);if(tx||m.who==='me'||!showNums(m.text).length)bubble(tx||'…',m.who==='me'?'me':'them');if(m.who!=='me')showNums(m.text).forEach(n=>picBubble(n))}
 history.filter(m=>!m.hide).forEach(renderMsg);
 function saveHistory(){const cut=history.length-60;if(cut>0){const lost=history.slice(0,cut);/* long-term memory no longer sifts chat automatically (29 Nov) */}history=history.slice(-60);store.set('history',history);stampHistory();try{chatSoon()}catch(e){}}
@@ -2184,9 +2186,10 @@ function stopVoice(){vSeq++;try{vAudio.pause()}catch(e){}try{if(hasPhoneVoice)sp
 vAudio.onended=vAudio.onerror=()=>setSpeaking(false);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()});
 /* only the words: no tags, emojis, markdown or her "(because of ...)" footnote */
-function speakable(t){return clean(t).replace(/\((?:because of|Grok)[^)]*\)\s*$/i,'').replace(/\[[^\]]*\]/g,'')
+function speakable(t,keep){const hold=[];if(keep)t=String(t).replace(SP_RE,m=>'\u0001'+(hold.push(m.toLowerCase())-1)+'\u0002');return speakable0(t).replace(/\u0001(\d+)\u0002/g,(_,i)=>hold[+i]||'').replace(/\s{2,}/g,' ').trim()}
+function speakable0(t){return clean(t).replace(/\((?:because of|Grok)[^)]*\)\s*$/i,'').replace(/\[[^\]]*\]/g,'')
   .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu,'').replace(/[*_~#`>|]/g,'').replace(/\s{2,}/g,' ').replace(/\s+([.,!?;:])/g,'$1').trim()}
-function voiceText(){return voice.on?'\nVOICE: Tim has your voice switched on, so every message you write is also read out loud to him in your voice. Write so it sounds good spoken: natural sentences, no emojis, asterisks, symbols or lists. While your voice is on, he likes longer, flowing messages he can lie back and listen to: up to about three short paragraphs, instead of your usual two to five sentences.':''}
+function voiceText(){return voice.on?'\nVOICE: Tim has your voice switched on, so every message you write is also read out loud to him in your voice. Write so it sounds good spoken: natural sentences, no emojis, asterisks, symbols or lists. While your voice is on, he likes longer, flowing messages he can lie back and listen to: up to about three short paragraphs, instead of your usual two to five sentences.'+(String(voice.id).startsWith('phone:')?'':' YOUR VOICE CAN ACT: you may put voice tags in your message; he never sees them, he only hears them. Moments: [laugh] [chuckle] [giggle] [sigh] [breath] [inhale] [exhale] [tsk] [lip-smack] [pause] [long-pause] [hum-tune]. Around words: <whisper>…</whisper>, <soft>, <loud>, <slow>, <fast>, <lower-pitch>, <higher-pitch>, <emphasis>, <build-intensity>, <decrease-intensity>, <sing-song>. Use them like an actress, a few per message where they land best: a whispered order, a slow threat, a laugh at his expense, a sigh of pleasure. Never every sentence.'):''}
 async function xaiSpeech(text){
   const go=async fmt=>{const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),30000);
     try{return await fetch('https://api.x.ai/v1/tts',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
@@ -2206,10 +2209,10 @@ function phoneSpeak(tx,my){if(!hasPhoneVoice){setSpeaking(false);return}
   u.onend=u.onerror=()=>{if(my===vSeq)setSpeaking(false)};setSpeaking(true);speechSynthesis.speak(u)}
 async function speak(reply,force){
   if(!voice.on&&!force)return;if(document.hidden)return;const fl=$('faceLock');if(fl&&!fl.hidden)return;
-  const tx=speakable(reply).slice(0,2500);if(!tx)return;
+  const tx=speakable(reply).slice(0,2500);if(!tx)return;const txX=speakable(reply,true).slice(0,3000);
   stopVoice();const my=vSeq;
   if(!String(voice.id).startsWith('phone:')&&apiKey){setSpeaking(true);
-    try{const blob=await xaiSpeech(tx);if(my!==vSeq)return;
+    try{const blob=await xaiSpeech(txX);if(my!==vSeq)return;
       if(vUrl)URL.revokeObjectURL(vUrl);vUrl=URL.createObjectURL(blob);vAudio.muted=false;vAudio.src=vUrl;vAudio.playbackRate=voice.speed||1;await vAudio.play();return}
     catch(e){if(my!==vSeq)return;setSpeaking(false);
       if(e&&e.name==='NotAllowedError'){toast('Tap the screen once so she can speak');return}
