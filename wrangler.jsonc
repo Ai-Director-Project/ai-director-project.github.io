@@ -1,0 +1,17 @@
+{
+  // Cloudflare helper for After Dark (the web page itself is served by GitHub Pages).
+  "name": "home-helper",
+  "main": "helper/worker.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  // once a minute: send any photo-check alert that is due
+  "triggers": { "crons": ["* * * * *"] },
+  // Coyote 3 through the DG-LAB phone app: one always-on relay the app connects to (free-plan SQLite Durable Object)
+  "durable_objects": { "bindings": [{ "name": "DGRELAY", "class_name": "DgRelay" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DgRelay"] }],
+  // his vault (clips, pictures, Vesper's face clips), one private copy shared by his devices (29 Dec)
+  "r2_buckets": [{ "binding": "VAULT", "bucket_name": "planner-vault" }],
+  "kv_namespaces": [
+    { "binding": "STORE", "id": "4944964e59e145cc8d66d435577f6b9f" }
+  ]
+}
