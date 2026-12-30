@@ -8,7 +8,7 @@ import { aiChat } from "./ai.js";
 import { logAct } from "./activity.js";
 
 const GAP = 4 * 60000;          // at most one scene every 4 minutes
-const PER_DAY = 30;             // and at most 30 a day (cost guard)
+const PER_DAY = 12, TRIES_DAY = 16;             // and at most 30 a day (cost guard)
 
 export async function getLib(env) {
   const L = (await env.STORE.get("lib", "json")) || {};
@@ -163,10 +163,12 @@ function need(L, B, chat, now) {
 export async function dueDirector(env) {
   const now = Date.now();
   const st = (await env.STORE.get("dirstate", "json")) || { last: 0, day: "", n: 0, lock: 0 };
-  if (now - st.last < GAP || (st.lock && now - st.lock < 12 * 60000)) return;
+  // money brake (30 Dec): every try costs, so failures count too, and after a failure it waits longer each time (up to 6 hours)
+  const wait = Math.min(6 * 3600000, GAP * Math.pow(4, Math.min(6, st.fails || 0)));
+  if (now - st.last < (st.force ? GAP : wait) || (st.lock && now - st.lock < 12 * 60000)) return;
   const day = new Date(now + 11 * 3600000).toISOString().slice(0, 10);
-  if (st.day !== day) { st.day = day; st.n = 0; }
-  if (st.n >= PER_DAY) return;
+  if (st.day !== day) { st.day = day; st.n = 0; st.tries = 0; }
+  if (st.n >= PER_DAY || (st.tries || 0) >= TRIES_DAY) return;
   const B = await env.STORE.get("dirbrief", "json");
   if (!B || !B.brief || !B.kinds || !(B.fv >= 4)) return;   // no fv: an old brief without the arousal rules; wait for the app to send a new one
   const chat = (await env.STORE.get("chat", "json")) || {};
@@ -183,7 +185,7 @@ export async function dueDirector(env) {
   const forced = st.force && B.kinds[st.force] ? st.force : "";
   const kind = forced || need(L, B, chat, now);
   if (!kind) return;
-  st.force = "";
+  st.force = ""; st.tries = (st.tries || 0) + 1;
   const key = await env.STORE.get("xai_key");
   st.lock = now; st.last = now; await env.STORE.put("dirstate", JSON.stringify(st));
   const ing = draw(kind, B, chat);
