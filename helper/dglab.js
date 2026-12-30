@@ -26,6 +26,31 @@ export const TRACKS = {
   "teasing-2": ["2525252500000000","222222220B0B0B0B","2020202016161616","1E1E1E1E21212121","1C1C1C1C2C2C2C2C","1919191937373737","1717171742424242","151515154D4D4D4D","1313131358585858","1111111164646464","2525252500000000","222222220B0B0B0B","2020202016161616","1E1E1E1E21212121","1C1C1C1C2C2C2C2C","1919191937373737","1717171742424242","151515154D4D4D4D","1313131358585858","1111111164646464","2525252500000000","222222220B0B0B0B","2020202016161616","1E1E1E1E21212121","1C1C1C1C2C2C2C2C","1919191937373737","1717171742424242","151515154D4D4D4D","1313131358585858","1111111164646464","2525252500000000","222222220B0B0B0B","2020202016161616","1E1E1E1E21212121","1C1C1C1C2C2C2C2C","1919191937373737","1717171742424242","151515154D4D4D4D","1313131358585858","1111111164646464","0A0A0A0A00000000","0B0B0B0B64646464","0B0B0B0B00000000","0C0C0C0C64646464","0C0C0C0C00000000","0D0D0D0D64646464","0D0D0D0D00000000","0E0E0E0E64646464","0E0E0E0E00000000","0F0F0F0F64646464","0F0F0F0F00000000","1010101064646464","1010101000000000","1111111164646464","1111111100000000","1212121264646464","1212121200000000","1313131364646464","1313131300000000","1414141464646464","1414141400000000","1515151564646464","1515151500000000","1616161664646464","1616161600000000","1717171764646464","1717171700000000","1818181864646464","1818181800000000","1919191964646464","1919191900000000","1A1A1A1A64646464","1A1A1A1A00000000","1B1B1B1B64646464","1B1B1B1B00000000","1C1C1C1C64646464","1C1C1C1C00000000","1D1D1D1D64646464","1D1D1D1D00000000","1E1E1E1E64646464","0A0A0A0A00000000","0A0A0A0A00000000"]
 };
 
+/* LIVE PATTERNS: with vary above 0 a track is only the starting point. Speed, feel (frequency), depth and swell each drift to a new
+   setting every 10-30 s, now and then a loop ends in a short silence or a stutter, and a second track can take turns with it, so it
+   never quite repeats. Intensity stays 0-100 of the level that is set: this can never make the level higher. vary 0 = the plain loop. */
+const rnd = (a, b) => a + Math.random() * (b - a), hex2 = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).toUpperCase().padStart(2, "0");
+export function liveWave(q, n) {
+  const V = Math.max(0, Math.min(1, +q.vary || 0)), P = q.lv = q.lv || { sp: 1, fq: 1, lo: 0, sw: 1, t: { sp: 1, fq: 1, lo: 0, sw: 1 }, left: 0, p: 0, alt: 0, gap: 0, rep: 0 }, out = [];
+  const pick = { sp: () => Math.exp(rnd(-0.55, 0.5) * V), fq: () => Math.exp(rnd(-0.7, 0.9) * V), lo: () => rnd(0, 25) * V, sw: () => 1 - rnd(0, 0.35) * V };
+  while (out.length < n) {
+    if (P.left-- <= 0) { P.left = Math.round(rnd(100, 300)); const k = Object.keys(pick).sort(() => Math.random() - 0.5).slice(0, 2); for (const x of k) P.t[x] = pick[x](); }
+    for (const k in P.t) P[k] += (P.t[k] - P[k]) * 0.03;
+    if (P.gap > 0) { P.gap--; out.push("0A0A0A0A00000000"); continue; }
+    const w = TRACKS[P.alt && TRACKS[q.mix] ? q.mix : q.track], a = Math.floor(P.p), b = Math.max(a + 1, Math.floor(P.p + P.sp));
+    let I = 0; for (let i = a; i < b && i < w.length; i++) I = Math.max(I, parseInt(w[i].slice(8, 10), 16));   // the strongest step in the stretch, so a hit is never skipped
+    const F = parseInt(w[Math.min(a, w.length - 1)].slice(0, 2), 16);
+    out.push(hex2(Math.max(10, Math.min(240, F * P.fq))).repeat(4) + hex2(Math.min(100, (P.lo + I * (1 - P.lo / 100)) * P.sw)).repeat(4));
+    P.p += P.sp;
+    if (P.p >= w.length) {
+      const r = Math.random(); P.p = 0;
+      if (!P.rep && r < 0.1 * V) { P.rep = 1; P.p = Math.max(0, w.length - Math.round(rnd(3, 7))); }
+      else { P.rep = 0; if (r > 1 - 0.12 * V) P.gap = Math.round(rnd(3, 10)); if (TRACKS[q.mix]) P.alt = P.alt ? 0 : 1; }
+    }
+  }
+  return out;
+}
+
 const IDLE_MS = 15 * 60000;   // no word from Planner this long while playing = stop
 const AHEAD_MS = 6000;        // keep about 6 s of waveform queued in the app (its queue holds 50 s max)
 const BLIP_MS = 6000;         // reconnected faster than this = a blip, play goes on; longer = it stays at 0 until he says go
@@ -53,7 +78,7 @@ export class DgRelay {
   }
   settle() {
     const s = this.s; s.drop.done = true; s.paused = false;
-    for (const c of ["A", "B"]) Object.assign(s.ch[c], { level: 0, target: 0, cur: 0, track: "", zapUntil: 0, rampMs: 0, qUntil: 0 });
+    for (const c of ["A", "B"]) Object.assign(s.ch[c], { level: 0, target: 0, cur: 0, track: "", vary: 0, mix: "", zapUntil: 0, rampMs: 0, qUntil: 0 });
   }
   async save() { await this.ctx.storage.put("s", this.s); }
   app() { return this.ctx.getWebSockets("app").find(w => w.deserializeAttachment()?.bound) || null; }
@@ -119,7 +144,7 @@ export class DgRelay {
 
   status() {
     const s = this.s, live = !!this.app();
-    const ch = c => ({ track: s.ch[c].track || "", level: s.ch[c].level || 0, strength: s.ch[c].cur || 0, lv: Math.round((s.ch[c].level || 0) / 100 * this.top(c)), top: this.top(c) });
+    const ch = c => ({ track: s.ch[c].track || "", vary: s.ch[c].vary || 0, mix: s.ch[c].mix || "", level: s.ch[c].level || 0, strength: s.ch[c].cur || 0, lv: Math.round((s.ch[c].level || 0) / 100 * this.top(c)), top: this.top(c) });
     return { ctrlId: s.ctrlId, connected: live, locked: !!s.locked, paused: !!s.paused,
       capA: s.capA, capB: s.capB, limA: s.limA ?? null, limB: s.limB ?? null, appA: s.appA ?? null, appB: s.appB ?? null, appOk: (s.strAt || 0) > (s.sentAt || 0),   // appOk: the phone reported its level after our last change (e.g. he turned a dial)
      
@@ -134,7 +159,7 @@ export class DgRelay {
     if (act === "unlock") { s.locked = false; s.last = "unlock"; return { ok: true, state: this.status() }; }
     if (act === "voidlock" || act === "stop") {
       if (act === "voidlock") s.locked = true;
-      for (const c of ["A", "B"]) { s.ch[c].level = 0; s.ch[c].target = 0; s.ch[c].track = ""; s.ch[c].zapUntil = 0; if (this.app()) { this.setStrength(c, 0); await this.clear(c); } else s.ch[c].cur = 0; }
+      for (const c of ["A", "B"]) { s.ch[c].level = 0; s.ch[c].target = 0; s.ch[c].track = ""; s.ch[c].vary = 0; s.ch[c].mix = ""; s.ch[c].zapUntil = 0; if (this.app()) { this.setStrength(c, 0); await this.clear(c); } else s.ch[c].cur = 0; }
       s.paused = false; s.last = act; return { ok: true, state: this.status() };
     }
     if (act === "ping") return { ok: true, state: this.status() };
@@ -156,6 +181,8 @@ export class DgRelay {
           else if (TRACKS[name]) { if (q.track !== name) { q.track = name; q.pos = 0; await this.clear(c); } }
           else return { ok: false, error: "unknown track " + tr + ". Tracks: " + Object.keys(TRACKS).join(", ") };
         }
+        if (tr != null) { q.vary = 0; q.mix = ""; if (q.lv) { q.lv.p = 0; q.lv.alt = 0; q.lv.gap = 0; } }   // a plainly chosen track plays plainly
+        if (b.vary != null && q.track) { const v = Math.max(0, Math.min(1, +b.vary || 0)); if (tr == null && (q.vary || 0) - v >= 0.3) await this.clear(c); q.vary = v; if (b.mix != null) q.mix = TRACKS[b.mix] && b.mix !== q.track ? b.mix : ""; }
         if (b[k] != null) {
           q.level = toPct(b[k], c);
           q.target = Math.round(q.level / 100 * this.top(c));
@@ -220,9 +247,10 @@ export class DgRelay {
       let need = Math.ceil((now + AHEAD_MS - from) / 100);
       if (need <= 0) continue;
       need = Math.min(need, 80);
-      const items = []; let p = q.pos || 0;
-      for (let i = 0; i < need; i++) { items.push(wave[p % wave.length]); p++; }
-      q.pos = p % wave.length; q.qUntil = from + need * 100;
+      let items = [];
+      if (q.vary) items = liveWave(q, need);
+      else { let p = q.pos || 0; for (let i = 0; i < need; i++) { items.push(wave[p % wave.length]); p++; } q.pos = p % wave.length; }
+      q.qUntil = from + need * 100;
       this.msg("pulse-" + c + ":" + JSON.stringify(items));
     }
   }

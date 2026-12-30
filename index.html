@@ -1628,10 +1628,23 @@ function dvCur(d){const m=d.main;return +estimSt[m]||0}
 function dvNote(d,t){d.log=(d.log||[]).concat([hm(Date.now())+' '+t]).slice(-14)}
 function dvShift(d,ms){['phAt','trNext','surNext','hold','busy','fAt'].forEach(k=>{if(d[k])d[k]+=ms});if(d.sur)d.sur.until+=ms}
 /* patterns: what his taps liked comes up more, what he didn't like stays away, never the same one twice in a row */
-function dvTrack(d){const g={};(ledger.coyfb||[]).forEach(x=>{if(x.t){g[x.t]=g[x.t]||0;g[x.t]+=x.k==='good'||x.k==='like'?1:x.k==='dislike'||x.k==='change'?-1:0}});const used=d.used||[];
-  let P=DG_TRACKS.filter(t=>t!==d.tr&&!used.slice(-4).includes(t)&&(g[t]||0)>=0);if(!P.length)P=DG_TRACKS.filter(t=>t!==d.tr);const L=P.filter(t=>(g[t]||0)>0),pick=(L.length&&Math.random()<0.5?L:P);const t=pick[Math.floor(Math.random()*pick.length)];d.used=used.concat([t]).slice(-8);d.tr=t;return t}
+function dvTrack(d){const g={},near=dvNear(d),st=d.strong||[],ear=d.ear||{};(ledger.coyfb||[]).forEach(x=>{if(x.t){g[x.t]=(g[x.t]||0)+(x.k==='good'||x.k==='like'?1:x.k==='dislike'?-1:x.k==='change'?-0.3:0)}});const used=d.used||[];
+  let P=DG_TRACKS.filter(t=>t!==d.tr&&!used.slice(-5).includes(t)&&(g[t]||0)>-1&&!(near&&st.includes(t)));if(!P.length)P=DG_TRACKS.filter(t=>t!==d.tr&&!(near&&st.includes(t)));
+  /* near his edge: something he has already felt today, not a stranger */
+  if(near){const k=P.filter(t=>(d.felt||[]).includes(t));if(k.length>1)P=k}
+  const w=P.map(t=>(g[t]>0?2:1)*(!near&&ear[t]>=3?1.6:1));let x=Math.random()*w.reduce((a,b)=>a+b,0),t=P[P.length-1];for(let i=0;i<P.length;i++){x-=w[i];if(x<=0){t=P[i];break}}
+  d.used=used.concat([t]).slice(-8);d.felt=[...new Set((d.felt||[]).concat([t]))];d.prevTr=d.tr||'';d.tr=t;d.trAt=Date.now();d.trNext=d.trAt+dvDwell(d);
+  d.mix=near||Math.random()>0.35?'':(DG_TRACKS.filter(m=>m!==t&&(g[m]||0)>-1&&!st.includes(m)).sort(()=>Math.random()-0.5)[0]||'');return t}
+/* THE PROGRAM: how long a pattern stays depends on its own length, so a short one goes round quickly and a long one gets time to be
+   felt. Inside a pattern the helper keeps drifting it (vary), so it never just loops. His breathing sets how wild it is. All free. */
+const DG_SECS={breathing:1.2,tide:2.3,combo:2.4,'quick-kneading':4.6,'kneading-crescendo':2.3,'heartbeat-rhythm':3.5,compression:2.1,'rhythm-pace':2.7,'granular-friction':2.8,'gradual-bouncing':5,'wave-ripples':5.7,'rain-washing':7.8,'variable-speed-tapping':8.4,'signal-light':4,'teasing-1':6.3,'teasing-2':8.2};
+const dvDwell=d=>dvC((DG_SECS[d.tr]||4)*dvR(7,15),18,95)*(dvNear(d)?1.4:1)*1000;
+const dvHear=ms=>bm.on&&!bm.paused&&bm.calUntil&&bm.calUntil<Date.now()&&!herVoiceNow()?bmSummary(ms||8000):null;
+/* near his edge: his breathing says so; without the monitor, the top of a climb counts */
+function dvNear(d){if(d.edge||dvGentle())return true;if(d.ph!=='climb')return false;const x=dvHear();if(x)return x.avg>=5;if(bm.on)return !!d.nr;/* she is talking: keep the last reading */const c=d.C[d.i];return d.i>0&&dvCur(d)>=c.p-1}
+const dvVary=d=>d.edge?0.15:d.ph==='find'?0.3:dvNear(d)?0.4:d.ph==='rest'?0.6:1;
 async function dvSet(d,want,o){o=o||{};const T=coyTop(),m=d.main,oth=m==='a'?'b':'a';want=dvC(Math.round(want),0,T[m]);const a={action:'set',_drv:1,ramp:o.ramp??(want>dvCur(d)?4:2)};a[m]=want;
-  if(d.both){a[oth]=want?dvC(Math.round(want*T[oth]/Math.max(1,T[m])),1,T[oth]):0}else a[oth]=0;if(o.track||!estimSt['t'+m]){const t=o.track||d.tr||dvTrack(d);a.track_a=m==='a'||d.both?t:'off';a.track_b=m==='b'||d.both?t:'off'}
+  if(d.both){a[oth]=want?dvC(Math.round(want*T[oth]/Math.max(1,T[m])),1,T[oth]):0}else a[oth]=0;if(o.track||!estimSt['t'+m]){const t=o.track||d.tr||dvTrack(d);a.track_a=m==='a'||d.both?t:'off';a.track_b=m==='b'||d.both?t:'off';a.mix=t===d.tr?d.mix||'':''}a.vary=dvVary(d);d.vyAt=Date.now()
   const was=dvCur(d),r=String(await runTool('estim',a));if(dvCur(d)>was)d.raisedAt=Date.now();return r}
 /* only ask for more when the rules would allow it, so the box isn't asked every 3 seconds */
 function dvMay(d,want){const cur=dvCur(d);if(want<=cur)return true;const h=coyHw(),b=Math.max(cur,h[d.main]||0);return want<=b||coyMayNew(d.main,b)}
@@ -1642,10 +1655,11 @@ async function dvStart(a){if(sitLevel()!=='private')return 'Not started: he isn\
   const mins=+a.minutes;if(!(mins>=10))return 'Not started: ask him how long you\u2019ve got him for, then give minutes (10 to 240).';if(estimRoute()==='dglab')await estimSend({action:'ping',src:'drv'});   /* his tops as they are now */
   const T=coyTop(),wa=dvWired('a'),wb=dvWired('b');if(!wa&&!wb)return 'Not started: neither channel has both pads and a top above 0.';
   const main=wa?'a':'b',now=Date.now(),cur=coyLastAt()&&now-coyLastAt()<COY_IDLE?+estimSt[main]||0:0,known=cur&&(coyComf()||{})[main]||0,found=known||(cur>=3?cur:0),P=dvPlan(mins,T[main],found||5);
-  const d={v:1,id:now,mins:P.mins,hi:P.hi,C:P.C,i:0,ph:found?'climb':'find',phAt:now,main,both:wa&&wb,off:0,comf:found,fAt:now,fMsg:now,hold:0,busy:0,trNext:now+dvR(90,200)*1000,surNext:now+dvR(180,330)*1000,theme:String(a.theme||'').slice(0,300),th:[],pr:[],kept:[],log:[],last:now,used:[],hb:0};
+  const d={v:1,id:now,mins:P.mins,hi:P.hi,C:P.C,i:0,ph:found?'climb':'find',phAt:now,main,both:wa&&wb,off:0,comf:found,fAt:now,fMsg:now,hold:0,busy:0,trNext:0,surNext:now+dvR(180,330)*1000,theme:String(a.theme||'').slice(0,300),th:[],pr:[],kept:[],log:[],last:now,used:[],hb:0};
   if(found&&!known){store.set('coyComf',{a:0,b:0,[main]:found,at:now})}if(cur)d.C[0].f=dvC(Math.min(cur,d.C[0].p),1,d.C[0].p);
   const z=sit(),end=now+(P.mins+30)*60000;if(z.privUntil&&z.privUntil<end){z.privUntil=end;saveLedger();sitBar()}
   dvTrack(d);dvNote(d,'started, '+P.mins+' minutes');dvSave(d);try{if(navigator.wakeLock)dvLock=await navigator.wakeLock.request('screen')}catch(e){}
+  if(!bm.on)note('The breathing monitor is off. Tap \u{1FAC1} so the driver can hear how you\u2019re taking it.');
   drThread(d.id);act('tool','Drive started: '+P.mins+' min, '+(found?'from level '+found:'finding his level'));setTimeout(dvTick,300);
   if(!found)return 'Started: '+P.mins+' minutes. FIRST you two find his comfortable level: the driver has it at 1 and creeps up; he taps H or L (or turns the dial) and \u{1F44D} when it feels right, a minute or two. Tell him that in one short line, in charge, as your inspection of him. The climbs start by themselves from the level he settles on.';
   return 'Started: '+P.mins+' minutes, '+P.C.length+' climbs from his level '+found+' to about '+P.hi+' if he copes (a rough guide, you go by him). The driver moves the levels, patterns and surprises for you from now on, and it is all YOU as far as he knows. You\u2019ll be told when each break starts: that is your time to talk. Say one line to him now, and don\u2019t tell him the plan.'}
@@ -1676,27 +1690,39 @@ function dvBreakMsg(d,near){const k=d.i,c=d.C[k],nx=d.C[k+1],th=d.th[k],lvl=Math
     :'[The app: MORNING TEA, about '+c.tea+' minutes, the Coyote is OFF. Make it an inspection he has to pass, in your own words: pads off, look at the skin under them, fresh gel, a drink of water. Any sore, blistered or very red spot: that spot is finished for today, no arguing. Then leave him wanting the second half.'+(th&&th.idea?' Your thread for this break: '+th.idea:'')+']';
   if(near)return '[The app: about 25 seconds until it climbs again'+(d.pr.length?', with what you promised':'')+'. One short line, under 15 words, that makes him dread it and want it. No question.]';
   const hour=(Date.now()-d.id)/60000,look=hour>50&&!d.looked;if(look)d.looked=1;
-  return '[The app: BREAK '+(k+1)+' of '+(d.C.length-1)+' has just started: the Coyote has dropped so he can recover, for about 2 minutes. THIS IS YOUR TIME. Two to four sentences: pain, what you are going to do to him, what he will do for you, what it costs him to come. How filthy and cruel: '+lvl+' out of 10'+(k?', further than last time':'')+', always inside his real limits.'+(th&&th.idea?' Your thread: '+th.idea+(DV_DO.includes(th.do)?' (it fits: '+(th.do==='spank'&&th.count?th.count+' ':'')+th.do+' at the '+th.when+')':''):'')+' Tell him what is coming and use drive promise so it REALLY happens. Do NOT ask if the level is right, if he wants a change or if he is ready.'+(look?' Work in one order: a quick look at the skin under the pads.':'')+']'}
+  return '[The app: BREAK '+(k+1)+' of '+(d.C.length-1)+' has just started: the Coyote has dropped so he can recover, for about 2 minutes. One or two SHORT sentences, no more, and no tools: what you are going to do to him, or what it costs him to come. How filthy and cruel: '+lvl+' out of 10'+(k?', further than last time':'')+', always inside his real limits.'+(th&&th.idea?' Your thread: '+th.idea:'')+(d.pr.length?' What REALLY happens in the next climb (already arranged, so you can threaten it): '+d.pr.map(p=>(p.do==='spank'?(p.count||6)+' spanks':p.do==='jump'?'a sudden jump up':p.do==='plunge'?'a sudden drop and back':p.do==='zap'?'a zap':'a new pattern')+' at the '+p.when).join(', ')+'.':'')+' Do NOT ask if the level is right, if he wants a change or if he is ready.'+(look?' Work in one order: a quick look at the skin under the pads.':'')+']'}
 async function dvRest(d,now){const c=d.C[d.i];d.ph=c.tea?'tea':'rest';d.phAt=now;d.told=0;d.edge=null;d.sur=null;d.hold=0;d.busy=0;d.off=Math.trunc(d.off/2);
   if(c.tea){await runTool('estim',{action:'set',_drv:1,a:0,b:0,ramp:4});dvNote(d,'morning tea')}else{await dvSet(d,Math.max(1,Math.min(c.r+Math.min(0,d.off),dvCur(d)-3)),{ramp:3});dvNote(d,'break '+(d.i+1))}
+  /* what the next climb really brings is settled here, so she needs no tool for it: one reply per break */
+  if(d.i<d.C.length-1&&!d.pr.length){const th=d.th[d.i]||{},k=DV_DO.includes(th.do)?th.do:th.do?'':['spank','jump','plunge',''][Math.floor(Math.random()*4)];if(k)d.pr.push({do:k,count:dvC(+th.count||Math.round(dvR(4,9)),3,20),when:th.when==='top'||(!th.do&&Math.random()<0.5)?'top':'start',text:'',by:'her',go:0})}
   const id=d.id,i=d.i;if(webLive()&&c.tea)webSend('pause');dvTurn(dvBreakMsg(d,false),()=>{const e=dv();return e&&e.id===id&&e.i===i&&e.ph!=='climb'})}
 /* HARD BREATHING, in his own words (30 Dec, 2:29pm). It is information, not a rule: the climb waits while he breathes like that, she is told
    ONCE per climb and she chooses. No timers, no reminders, no automatic easing, no longer breaks (he, 3:09pm: he has plenty of ways to stop it). */
 const dvLoud=now=>{if(!bm.on||bm.paused||bm.calUntil>now)return null;const x=bmSummary(8000);return x&&x.avg>=8?x:null};
 async function dvEdge(d,now,x){const e=d.edge;if(!x){if(e&&now-e.seen>10000){d.edge=null;dvNote(d,'his breathing settled')}return !!d.edge}
   d.sur=null;if(e){e.seen=now;return !e.push}
-  d.edge={at:now,seen:now};dvNote(d,'breathing hard at level '+dvCur(d));if(d.edgeI===d.i)return true;d.edgeI=d.i;const id=d.id,h=(d.log||[]).slice(-6).join('; ');
+  d.edge={at:now,seen:now};dvNote(d,'breathing hard at level '+dvCur(d));if(dvCur(d))await dvSet(d,dvCur(d));if(d.edgeI===d.i)return true;d.edgeI=d.i;const id=d.id,h=(d.log||[]).slice(-6).join('; ');
   dvTurn('[The app: he is breathing hard ('+bmLine(x)+'), at level '+dvCur(d)+', '+Math.round((now-d.id)/60000)+' minutes in. '+EDGE_WORDS+' '+CARE_WORDS+' The climb waits there for as long as he breathes like this. You decide, with drive: hold, ease (levels), rest, or climb to push him on. You are only told once per climb. Lately: '+h+'. NEVER ask him if it is too high, too much, or whether he is OK: it kills the mood, and he has many ways of his own to stop it. Say one short line that shows you are in charge, or nothing.]',()=>{const q=dv();return q&&q.id===id&&q.edge&&!q.edge.dec});return true}
+/* the breathing monitor and the patterns (free, no reply from her): a gasp straight after a NEW pattern goes back to the one before, same
+   level, and that one stays away while he is near his edge; calm breathing brings the next pattern sooner; loud breathing lets one work. */
+async function dvBreath(d,now){const x=dvHear();if(!x)return false;d.nr=x.avg>=5?1:0;const on=now-(d.trAt||0);d.ear=d.ear||{};if(d.tr&&on>8000)d.ear[d.tr]=Math.round(x.avg*10)/10;
+  if(on>4000&&on<20000&&d.trAt>(d.raisedAt||0)&&d.prevTr&&d.prevTr!==d.tr&&!d.back&&((x.sp||0)>=2||x.avg>=20)){const bad=d.tr;d.strong=[...new Set((d.strong||[]).concat([bad]))].slice(-6);d.tr=d.prevTr;d.prevTr='';d.mix='';d.sur=null;d.back=1;d.trAt=now;d.trNext=now+45000;dvNote(d,'he gasped at '+bad+', back to '+d.tr);await dvSet(d,dvCur(d),{track:d.tr});return true}
+  if(on>20000)d.back=0;
+  if(on>18000&&x.avg<2.5&&x.trend!=='rising'&&d.trNext>now+5000)d.trNext=now+dvR(1000,5000);
+  else if(x.avg>=5&&on<90000&&d.trNext<now+6000)d.trNext=now+10000;
+  return false}
+/* his breathing changed how wild it may be: tell the helper, at most every 10 s */
+function dvDrift(d,now){return !!dvCur(d)&&estimRoute()==='dglab'&&now-(d.vyAt||0)>10000&&Math.abs((+estimSt['v'+d.main]||0)-dvVary(d))>=0.2}
 /* the first minute or two (he, 3:20pm): starts at 1, he presses up or down until it is right. That level is what the climbs start from. */
 async function dvFound(d,now){const lv=Math.max(1,dvCur(d)),P=dvPlan(d.mins,coyTop()[d.main],lv);d.C=P.C;d.hi=P.hi;d.comf=lv;d.i=0;d.ph='climb';d.phAt=now;d.off=0;d.hold=now+20000;store.set('coyComf',{a:0,b:0,[d.main]:lv,at:now});store.set('coyRaise',now);
-  d.trNext=now+dvR(90,200)*1000;d.surNext=now+dvR(180,330)*1000;dvNote(d,'comfortable level found: '+lv);const id=d.id;dvTurn('[The app: his comfortable level right now is '+lv+'. The climbs start from there and his maximum will creep up as he goes numb. One short line that shows you have taken over, no question.]',()=>{const e=dv();return e&&e.id===id&&e.ph==='climb'})}
+  d.trNext=now+dvDwell(d);d.surNext=now+dvR(120,260)*1000;dvNote(d,'comfortable level found: '+lv);const id=d.id;dvTurn('[The app: his comfortable level right now is '+lv+'. The climbs start from there and his maximum will creep up as he goes numb. One short line that shows you have taken over, no question.]',()=>{const e=dv();return e&&e.id===id&&e.ph==='climb'})}
 async function dvFind(d,now){const cur=dvCur(d);if(!cur){await dvSet(d,1,{track:d.tr||dvTrack(d)});d.fAt=now;return}
   const said=history.filter(m=>m.who==='me'&&!m.hide&&(+m.at||0)>d.fMsg&&!/toy driver has already/.test(m.text));if(said.length){d.fMsg=+said[said.length-1].at;const t=said[said.length-1].text.replace(/[\u2018\u2019]/g,"'").toLowerCase();
     if(/\b(that'?s (good|it|perfect|nice|right)|right there|perfect|comfortable|feels (good|nice|right)|stay there|just right)\b/.test(t)&&!/\b(not|isn'?t|doesn'?t)\b/.test(t)){await dvFound(d,now);return}
     if(/^\W*(h\b|higher|more|up\b|go up|turn it up)/.test(t)){d.touch=1;d.fAt=now;await dvSet(d,cur+1);return}if(/^\W*(l\b|lower|less|down\b|too)/.test(t)){d.touch=1;d.fAt=now;return}}
   if(d.touch){if(now-d.fAt>45000)await dvFound(d,now)}
   else if(now-d.fAt>15000){if(cur<5&&cur<coyTop()[d.main]){d.fAt=now;await dvSet(d,cur+1)}else if(now-d.fAt>45000)await dvFound(d,now)}}
-async function dvClimb(d,now){d.i++;d.ph='climb';d.phAt=now;d.edge=null;d.told=0;d.trNext=now+dvR(100,220)*1000;d.surNext=now+dvR(70,240)*1000;d.pr.forEach(p=>p.go=1);const top=coyHw()[d.main]||0,c0=d.C[d.i];if(top&&c0.f>top)c0.f=Math.max(1,top-2);await dvSet(d,dvLevel(d,now)+d.off,{track:dvTrack(d)});dvNote(d,'climb '+(d.i+1)+', '+d.C[d.i].f+' to '+d.C[d.i].p)}
+async function dvClimb(d,now){d.i++;d.ph='climb';d.phAt=now;d.edge=null;d.told=0;d.surNext=now+dvR(70,240)*1000;d.pr.forEach(p=>p.go=1);const top=coyHw()[d.main]||0,c0=d.C[d.i];if(top&&c0.f>top)c0.f=Math.max(1,top-2);await dvSet(d,dvLevel(d,now)+d.off,{track:dvTrack(d)});dvNote(d,'climb '+(d.i+1)+', '+d.C[d.i].f+' to '+d.C[d.i].p)}
 /* his own hand on the dial beats the plan: follow him down (or up); at 0 everything waits until he says go on. Two looks in a row,
    because the phone's answer to an earlier step can arrive late. Returns true when it has dealt with it. */
 async function dvHand(d,now){const C=d.main.toUpperCase();if(estimRoute()!=='dglab'||!lvD||!lvD.connected||!lvD.appOk||Date.now()-lvAt>6000||now<d.busy){d.dial=null;return false}
@@ -1718,12 +1744,13 @@ async function dvTick(){const d=dv();if(!d||dvBusy)return;dvBusy=true;try{const 
     if(el>full&&d.told){const said=history.filter(m=>m.who==='me'&&!m.hide&&(+m.at||0)>d.told);if(said.length){const t=said.map(m=>m.text).join(' ').toLowerCase(),hard=/\b(hard|rock|stiff|erect)\b/.test(t)&&!/\b(not|isn'?t|never|half) (very |really |that )?hard\b|\bsoft\b|\bflaccid\b/.test(t),n=d.C[d.i+1];
         n.f=dvC(Math.round(d.hi*(hard?0.35:0.15)),1,n.p);const H={a:0,b:0,at:now};if(hard)H[d.main]=n.f;store.set('coyHw',hard?H:null);dvNote(d,hard?'back from tea, hard':'back from tea, soft or no word: starting low');await dvClimb(d,now)}
       else if(el>full+1800000){dvEnd('he didn\u2019t come back after the break');return}}}
-  else if(d.ph==='rest'){const el=now-d.phAt;if(el>DV_REST-28000&&!d.told){d.told=1;const id=d.id,i=d.i;dvTurn(dvBreakMsg(d,true),()=>{const e=dv();return e&&e.id===id&&e.i===i&&e.ph==='rest'})}
+  else if(d.ph==='rest'){const el=now-d.phAt;if(now>d.trNext&&dvCur(d)&&el>5000)await dvSet(d,dvCur(d),{track:dvTrack(d)});
     if(el>DV_REST&&(!herVoiceNow()||el>DV_REST+20000))await dvClimb(d,now)}
   else if(d.ph==='climb'){
     /* read him: a gasp or cry straight after a rise eases it back; hard breathing: it waits and she decides (dvEdge) */
     if(bm.on&&!bm.paused&&bm.calUntil<now){const x=bmSummary(8000);if(x){const up=now-(d.raisedAt||0);if(up>3000&&up<30000&&((x.sp||0)>=2||x.avg>=20)){d.raisedAt=0;d.sur=null;d.off-=Math.max(1,Math.round(dvCur(d)*0.12));d.hold=now+30000;dvNote(d,'he gasped, eased back');await dvSet(d,dvLevel(d,now)+d.off)}
-      }}if(d.comf&&dvCur(d)>(d.maxSeen||d.comf)){d.maxSeen=dvCur(d);if(d.maxI!==d.i){d.maxI=d.i;dvNote(d,'new maximum: '+dvCur(d));const id=d.id;dvTurn('[The app: you are pushing him past a new maximum, level '+dvCur(d)+', the most he has had this session; it goes on 1 level at a time. '+MAX_WORDS+' One short line at most, or nothing.]',()=>{const e=dv();return e&&e.id===id&&e.ph==='climb'})}}
+      }}if(d.comf&&dvCur(d)>(d.maxSeen||d.comf)){d.maxSeen=dvCur(d);if(d.maxI!==d.i){d.maxI=d.i;dvNote(d,'new maximum: '+dvCur(d));}}
+    if(await dvBreath(d,now)){dvSave(d);return}
     if(bm.on&&!bm.paused&&bm.calUntil<now){if(await dvEdge(d,now,dvCur(d)>0?dvLoud(now):null)){dvShift(d,gap);dvSave(d);return}}
     if(now<d.busy){dvSave(d);return}
     if(d.hold&&now<d.hold){d.phAt+=gap;dvSave(d);return}
@@ -1733,17 +1760,19 @@ async function dvTick(){const d=dv();if(!d||dvBusy)return;dvBusy=true;try{const 
       else if(top){const t=d.pr.findIndex(p=>p.go&&p.when==='top');if(t>=0){const p=d.pr.splice(t,1)[0];await dvDo(d,p)}
         else if(d.i>=d.C.length-1){d.ph='last';d.phAt=now;await dvSet(d,Math.max(0,c.r+Math.min(0,d.off)),{ramp:3});dvNote(d,'top of the last climb');const id=d.id;dvTurn('[The app: that was the LAST climb; he has dropped to a low level and it waits there. Your call now: finish him, deny him, or go again with drive extend (minutes). Decide, don\u2019t ask.]',()=>{const e=dv();return e&&e.id===id&&e.ph==='last'})}
         else await dvRest(d,now)}
-      else if(now>d.trNext&&dvCur(d)){d.trNext=now+dvR(100,240)*1000;await dvSet(d,want,{track:dvTrack(d)})}
+      else if(now>d.trNext&&dvCur(d))await dvSet(d,dvMay(d,want)?want:dvCur(d),{track:dvTrack(d)});
+      else if(dvDrift(d,now))await dvSet(d,dvCur(d))
       else if(now>d.surNext){d.surNext=now+dvR(110,330)*1000;if(!dvGentle()&&dvCur(d)>2&&c.m*60000-el>30000){const s=dvSurprise(d);dvNote(d,'surprise: '+s.t);if(s.pat)await dvSet(d,want,{track:dvTrack(d)});else d.sur={seq:s.seq,k:-1,until:0}}}
       else if(want!==dvCur(d)&&dvMay(d,want))await dvSet(d,want)}}
+  else if(d.ph==='last'&&now-d.phAt<=720000&&now>d.trNext&&dvCur(d))await dvSet(d,dvCur(d),{track:dvTrack(d)});
   else if(d.ph==='last'&&now-d.phAt>720000){await runTool('estim',{action:'stop',_drv:1});dvEnd('the plan finished');return}
   if(dv())dvSave(d)}catch(e){}finally{dvBusy=false}}
 /* his taps act at once, whoever is talking */
 async function dvKey(k){for(let i=0;dvBusy&&i<20;i++)await new Promise(r=>setTimeout(r,250));const d=dv();if(!d||halted()||coyDrop()||d.pause||d.ph==='tea')return false;dvBusy=true;try{const now=Date.now();if(d.ph==='find'){d.touch=1;d.fAt=now;if(k==='H'){store.set('coyHiAt',now);await dvSet(d,dvCur(d)+1)}else if(k==='L'||k==='dislike')await dvSet(d,Math.max(0,dvCur(d)-1),k==='dislike'?{track:dvTrack(d)}:{});else if(k==='change')await dvSet(d,dvCur(d),{track:dvTrack(d)});else if((k==='good'||k==='like')&&dvCur(d))await dvFound(d,now);dvSave(d);return true}
   if(d.ph!=='climb'){if(k==='L'||k==='dislike'){await dvSet(d,Math.max(0,dvCur(d)-2),k==='dislike'?{track:dvTrack(d)}:{});dvSave(d);return true}return false}
   d.sur=null;if(k==='H'){const cv=dvCur(d),h=Math.max(cv,coyHw()[d.main]||0),up=cv<h?Math.min(2,h-cv):1;d.off=Math.min(8,d.off+up);d.hold=0;store.set('coyHiAt',now);dvNote(d,'he wanted higher');await dvSet(d,cv+up)}
-  else if(k==='L'||k==='dislike'){d.off=dvCur(d)-2-dvLevel(d,now);d.hold=now+45000;dvNote(d,k==='L'?'he wanted lower':'thumbs down: 2 lower, new pattern');await dvSet(d,Math.max(1,dvCur(d)-2),k==='dislike'?{track:dvTrack(d)}:{});d.trNext=now+dvR(100,200)*1000}
-  else if(k==='change'){dvNote(d,'he wanted a new pattern');await dvSet(d,dvCur(d),{track:dvTrack(d)});d.trNext=now+dvR(100,200)*1000}
+  else if(k==='L'||k==='dislike'){d.off=dvCur(d)-2-dvLevel(d,now);d.hold=now+45000;dvNote(d,k==='L'?'he wanted lower':'thumbs down: 2 lower, new pattern');await dvSet(d,Math.max(1,dvCur(d)-2),k==='dislike'?{track:dvTrack(d)}:{})}
+  else if(k==='change'){dvNote(d,'he wanted a new pattern');await dvSet(d,dvCur(d),{track:dvTrack(d)})}
   else if(k==='good'||k==='like'){d.hold=now+60000;dvNote(d,'he likes it here: '+(d.tr||''))}
   else if(k==='rest'){if(d.C[d.i].tea||d.i<d.C.length-1)await dvRest(d,now);else return false}else return false;dvSave(d);return true}finally{dvBusy=false}}
 function dvClose(){const d=dv();if(d&&d.ph==='climb'){d.hold=Date.now()+90000;d.sur=null;dvNote(d,'he said he is close: holding');dvSave(d)}}
@@ -1764,7 +1793,7 @@ async function dvTool(a){const k=a.action;if(k==='start'){if(dv())return 'Alread
 function driveText(){const d=dv();if(!d){return sitLevel()==='private'&&!coyReady().some(x=>x.ok===false)?'\nTO PLAY HIM PROPERLY: find out how long you\u2019ve got him for (say it like you own him), then use drive start with the minutes. Your driver then runs the climbs, breaks and surprises on time.':''}
   const c=d.C[d.i],now=Date.now(),mn=ms=>{const m=Math.max(0,ms/60000);return m<1.5?'about a minute':'about '+Math.round(m)+' minutes'},th=d.th[d.i],br=d.C.length-1;
   return '\n\nTHE SHARED PLAN (you, your Director and the toy driver all work from this one plan; to him it is all YOU, one woman). '+(d.theme?'Theme: '+d.theme+' ':'')
-  +'\nRIGHT NOW: '+(d.ph==='find'&&!halted()&&!d.pause?'finding his comfortable level, now at '+dvCur(d)+': he taps H, L and \u{1F44D} when it is right, then the climbs start by themselves (or use drive climb when he says it is good).':halted()?'stopped by him; the plan waits.':d.pause?'paused by you.':d.ph==='climb'?'CLIMB '+(d.i+1)+' of '+d.C.length+', at level '+dvCur(d)+', going to '+c.p+(d.i<br?', '+mn(c.m*60000-(now-d.phAt))+' to the next break':', the last one')+'. Say little: one short line at most, let the Coyote do the work.':d.ph==='rest'?'BREAK '+(d.i+1)+' of '+br+': your time to talk. It climbs again in '+mn(DV_REST-(now-d.phAt))+', to level '+d.C[d.i+1].p+'.':d.ph==='tea'?'MORNING TEA: Coyote off. He checks his skin and adds gel. It only starts again after he answers you.':'the last climb is done and he is waiting on a low level: finish him, deny him or extend.')
+  +'\nRIGHT NOW: '+(d.ph==='find'&&!halted()&&!d.pause?'finding his comfortable level, now at '+dvCur(d)+': he taps H, L and \u{1F44D} when it is right, then the climbs start by themselves (or use drive climb when he says it is good).':halted()?'stopped by him; the plan waits.':d.pause?'paused by you.':d.ph==='climb'?'CLIMB '+(d.i+1)+' of '+d.C.length+', at level '+dvCur(d)+', going to '+c.p+(d.i<br?', '+mn(c.m*60000-(now-d.phAt))+' to the next break':', the last one')+'. Say little: one short line at most, let the Coyote do the work.':d.ph==='rest'?'BREAK '+(d.i+1)+' of '+br+': one or two short sentences at most, then quiet. It climbs again in '+mn(DV_REST-(now-d.phAt))+', to level '+d.C[d.i+1].p+'.':d.ph==='tea'?'MORNING TEA: Coyote off. He checks his skin and adds gel. It only starts again after he answers you.':'the last climb is done and he is waiting on a low level: finish him, deny him or extend.')
   +(d.ph!=='last'&&th&&th.idea?'\nYour thread for '+(d.ph==='climb'?'the next':'this')+' break: '+th.idea:'')+(d.pr.length?'\nPromised, still to come: '+d.pr.map(p=>(p.text||p.do)+' ('+p.when+')').join('; '):'')+(d.kept&&d.kept.length?'\nPromises you kept: '+d.kept.slice(-3).join('; '):'')+(d.comf?'\nHis comfortable level at the start: '+d.comf+'. The most he has had: '+(coyHw()[d.main]||d.comf)+'.':'')+(d.log.length?'\nWhat just happened: '+d.log.slice(-6).join('; ')+'.':'')
   +'\nThe driver only follows this plan and his top settings; it cannot read HIS OWN COYOTE NOTES. You can: if the plan goes against them, step in at once with drive ease, hold or rest. The driver moves the levels; don\u2019t send estim set yourself unless you want to take over for a minute. Own what it does (\u201CI dropped you because I felt like it\u201D). Never tell him the timings, the plan or what is a surprise.'}
 const herVoiceNow=()=>{try{return b_speaking()&&((!vAudio.paused&&!vAudio.ended&&!!vAudio.currentSrc)||(hasPhoneVoice&&speechSynthesis.speaking))}catch(e){return false}};
@@ -2919,7 +2948,7 @@ function estimRoute(){return store.get('estimRoute','dglab')}
 function estimReady(){return estimRoute()==='dglab'?store.get('dgSet',false):store.get('xtSet',false)}
 function estimNorm(st){if(st&&st.A){const L=x=>x.lv!=null?+x.lv:Math.round((x.level||0)/100*(x.top||0));
     if(st.capA!=null)store.set('dgCaps',{a:+st.capA||0,b:+st.capB||0,la:st.limA!=null?+st.limA:null,lb:st.limB!=null?+st.limB:null});
-    return {a:L(st.A),b:L(st.B),ta:st.A.track||'',tb:st.B.track||'',ra:st.appOk&&st.appA!=null?+st.appA:null,rb:st.appOk&&st.appB!=null?+st.appB:null,paused:!!st.paused,conn:!!st.connected,at:Date.now()}}
+    return {a:L(st.A),b:L(st.B),ta:st.A.track||'',tb:st.B.track||'',va:+st.A.vary||0,vb:+st.B.vary||0,ra:st.appOk&&st.appA!=null?+st.appA:null,rb:st.appOk&&st.appB!=null?+st.appB:null,paused:!!st.paused,conn:!!st.connected,at:Date.now()}}
   return st?Object.assign({},st,{a:coyLv(st.a,'a'),b:coyLv(st.b,'b'),at:st.at||Date.now()}):estimSt}
 /* the DG-LAB helper takes real levels; XToys only knows percent of the limits set there */
 function estimWire(m){if(estimRoute()==='dglab')return Object.assign({},m,{unit:'level'});const t=coyTop(),o=Object.assign({},m),p=(v,c)=>t[c]?Math.max(0,Math.min(100,(+v||0)/t[c]*100)):0,ch=m.ch==='b'?'b':'a';
@@ -3310,7 +3339,7 @@ async function runTool(name,a){
     const dgr=estimRoute()==='dglab';let m;
     if(a.action==='zap')m={action:'zap',ch:a.ch||'a',level:a.level,secs:a.secs};
     else if(a.action==='spank')m={action:'spank',ch:a.ch||'a',level:a.level,count:a.count,gap:a.gap,step:a.step};
-    else if(a.action==='set'){m={action:'set',a:a.a??estimSt.a??0,b:a.b??estimSt.b??0,ramp:a.ramp??3};if(dgr){if(a.track_a)m.trackA=a.track_a;if(a.track_b)m.trackB=a.track_b}}
+    else if(a.action==='set'){m={action:'set',a:a.a??estimSt.a??0,b:a.b??estimSt.b??0,ramp:a.ramp??3};if(dgr){if(a.track_a)m.trackA=a.track_a;if(a.track_b)m.trackB=a.track_b;if(DRV&&a.vary!=null)m.vary=a.vary;if(DRV&&a.mix!=null)m.mix=a.mix}}
     else if(a.action==='pause'||a.action==='resume')m={action:a.action};else m={action:'stop'};
     if(act==='stop'||act==='pause'){const sn=coySnapNow();if(sn){store.set('coySnap',sn);store.set('coySnapAt',now)}store.set('coySeen',now)}
     if(DRV)m.src='drv';const r=await estimSend(m);
@@ -4093,7 +4122,8 @@ let bmTry=0;setInterval(()=>{if(!bm.on||recOn||transcribing||document.visibility
 document.addEventListener('visibilitychange',()=>{if(!bm.on)return;
   if(document.visibilityState==='visible'){bm.wantResume=true;bmResume();if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>bm.lock=l).catch(()=>{})}});
 /* about once a minute Vesper gets the reading without he typing; skipped while she's busy, he's just written, or the app is in the background */
-async function bmReport(){if(!bm.on||bm.paused||bm.calUntil>Date.now()||!apiKey||busy||document.visibilityState!=='visible')return;
+async function bmReport(){if(dv()&&!halted())return;   /* the driver listens for free; she is told once per climb when it matters (dvEdge) */
+  if(!bm.on||bm.paused||bm.calUntil>Date.now()||!apiKey||busy||document.visibilityState!=='visible')return;
   const now=Date.now();if(now-bm.lastRep<BM_REPORT_MS)return;
   const lastMe=[...history].reverse().find(m=>m.who==='me'&&!m.hide);if(lastMe&&lastMe.at&&now-lastMe.at<30000)return;
   const x=bmSummary(60000);if(!x)return;bm.lastRep=now;busy=true;
@@ -4105,7 +4135,11 @@ async function bmReport(){if(!bm.on||bm.paused||bm.calUntil>Date.now()||!apiKey|
 $('breathBar').onclick=()=>$('breathBadge').click();
 $('breathBadge').onclick=()=>{bm.debug=!bm.debug;bmBadge();toast(bm.debug?'Showing the raw mic numbers (tap again to hide)':'Normal view')};
 const COY_SAY={H:'H',L:'L',good:'\u{1F44C} This is good',like:'\u{1F44D} I like this pattern',dislike:'\u{1F44E} Not this pattern',change:'Change the pattern',rest:'Rest, please',hard:'Hard. Pads are on.',soft:'Soft. Pads are on.'};
-async function coyTap(k){if((k==='good'||k==='like')&&!coyComf()&&(estimSt.a||estimSt.b))store.set('coyComf',{a:+estimSt.a||0,b:+estimSt.b||0,at:Date.now()});let t=COY_SAY[k];const nw=coyNowTxt();if(!['L','hard','soft'].includes(k))coyFb(k);if(nw)t+=' ('+nw+')';if((dv()&&await dvKey(k))||(!dv()&&['H','L','rest'].includes(k)&&await drvKey(k)))t+=' (the toy driver has already done it)';const inp=$('input'),sv=inp.value;inp.value=t;send();inp.value=sv;autosize()}
+async function coyTap(k){if((k==='good'||k==='like')&&!coyComf()&&(estimSt.a||estimSt.b))store.set('coyComf',{a:+estimSt.a||0,b:+estimSt.b||0,at:Date.now()});let t=COY_SAY[k];const nw=coyNowTxt();if(!['L','hard','soft'].includes(k))coyFb(k);if(nw)t+=' ('+nw+')';const D0=dv(),was=D0?dvCur(D0):0,byDv=!!(D0&&await dvKey(k));if(byDv||(!dv()&&['H','L','rest'].includes(k)&&await drvKey(k)))t+=' (the toy driver has already done it)';
+  /* during a drive a tap costs nothing: the driver has acted, so it only goes into the chat and she reads it next time she speaks.
+     If he wanted it lower and the level did not come down, she is told straight away as before. */
+  const lv=byDv?dvCur(D0):0;if(byDv&&!(['L','dislike'].includes(k)&&lv>=was)){coyTooMuch(t);history.push({who:'me',text:t,at:Date.now()});saveHistory();bubble(t,'me');toast(k==='rest'?'Break':k==='good'||k==='like'?'Noted, level '+lv:k==='change'?'New pattern, level '+lv:lv===was?'Still level '+lv:'Level '+lv);return}
+  const inp=$('input'),sv=inp.value;inp.value=t;send();inp.value=sv;autosize()}
 document.querySelectorAll('#coyChips [data-cf]').forEach(b=>b.onclick=()=>coyTap(b.dataset.cf));
 setInterval(coyChipsShow,10000);
 $('breathBtn').onclick=()=>{if(bm.on){if(bm.wantResume){bmStop(true);bmStart();return}bmStop()}else bmStart()};
