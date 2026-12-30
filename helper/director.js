@@ -8,6 +8,7 @@ import { aiChat } from "./ai.js";
 import { logAct } from "./activity.js";
 
 const GAP = 4 * 60000;          // at most one scene every 4 minutes
+const AUTO = false;                             // 30 Dec: no stocking up while things keep changing; scenes are only written when he taps "Write one now". true = keep the library full again
 const PER_DAY = 12, TRIES_DAY = 16;             // and at most 30 a day (cost guard)
 
 export async function getLib(env) {
@@ -182,8 +183,8 @@ export async function dueDirector(env) {
     finally { st.lock = 0; await env.STORE.put("dirstate", JSON.stringify(st)); }
     return;
   }
-  const forced = st.force && B.kinds[st.force] ? st.force : "";
-  const kind = forced || need(L, B, chat, now);
+  const forced = B.kinds[st.force] ? st.force : st.force === "any" ? need(L, B, chat, now) || "short" : "";
+  const kind = forced || (AUTO ? need(L, B, chat, now) : "");
   if (!kind) return;
   st.force = ""; st.tries = (st.tries || 0) + 1;
   const key = await env.STORE.get("xai_key");
@@ -242,6 +243,6 @@ export async function dirRoute(path, req, env, reply) {
   }
   if (path === "/course/plan" && req.method === "POST") { const b = await req.json().catch(() => ({})); const st = (await env.STORE.get("dirstate", "json")) || {}; st.course = { subject: String(b.subject || "").slice(0, 60), note: String(b.note || "").slice(0, 600) }; st.last = 0; await env.STORE.put("dirstate", JSON.stringify(st)); return reply({ ok: true }); }
   if (path === "/course/save" && req.method === "POST") { const b = await req.json().catch(() => ({})); const C = await getCourses(env); if (!b.subject) return reply({ error: "no subject" }, 400); if (b.remove) delete C[b.subject]; else if (b.course && Array.isArray(b.course.classes)) C[b.subject] = b.course; await env.STORE.put("courses", JSON.stringify(C)); return reply(C); }
-  if (path === "/dir/now" && req.method === "POST") { const b = await req.json().catch(() => ({})); const st = (await env.STORE.get("dirstate", "json")) || {}; st.last = 0; st.force = String(b.kind || ""); await env.STORE.put("dirstate", JSON.stringify(st)); return reply({ ok: true }); }
+  if (path === "/dir/now" && req.method === "POST") { const b = await req.json().catch(() => ({})); const st = (await env.STORE.get("dirstate", "json")) || {}; st.last = 0; st.force = String(b.kind || "any"); await env.STORE.put("dirstate", JSON.stringify(st)); return reply({ ok: true }); }
   return null;
 }
