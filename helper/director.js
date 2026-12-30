@@ -6,6 +6,7 @@
 import { raiseAlert, getLessons } from "./librarian.js";
 import { aiChat } from "./ai.js";
 import { logAct } from "./activity.js";
+import { famTest } from "./name.js";
 
 const GAP = 4 * 60000;          // at most one scene every 4 minutes
 const AUTO = false;                             // 30 Dec: no stocking up while things keep changing; scenes are only written when he taps "Write one now". true = keep the library full again
@@ -14,6 +15,7 @@ const PER_DAY = 12, TRIES_DAY = 16;             // and at most 30 a day (cost gu
 export async function getLib(env) {
   const L = (await env.STORE.get("lib", "json")) || {};
   if (L.v !== 6) return { v: 6 };   // v3 to v6 (30 Dec): scenes written before the arousal rules are thrown away
+  delete L.shower;   // 30 Dec: that window is gone
   return L;
 }
 const pick = (arr, avoid) => { const p = arr.filter(x => !avoid.includes(x)); const a = p.length ? p : arr; return a[Math.floor(Math.random() * a.length)]; };
@@ -96,7 +98,7 @@ function draw(kind, B, chat) {
 function userText(ing, B) {
   const K = B.kinds[ing.kind];
   return "Write ONE scene.\nTYPE: " + K.label + (K.where === "discreet" ? " (he is NOT alone: everything silent and invisible to anyone around him; no toys or devices at all, not even behind a locked door, since they can be heard; a quiet task behind a locked bathroom door is fine" + (K.shower ? "" : ", but no orgasm scene") + ")" : " (he is Private)") + ". " +
-    (K.shower ? "He has about 10 minutes alone in the shower while the house is busy, with only what he could carry in his pocket (follow HIS REAL LIMITS exactly). Silent, nothing left behind, nothing to explain afterwards. A quick, quiet build with his hand is fine; if ten minutes isn\u2019t enough for him that day, it ends as a good tease. " : K.day && K.where === "discreet" ? "It is a normal day with his wife and family around him. Give 3-5 MISSIONS he can really do in a normal day, each with a real check: learn something and report back (research a technique, a device, a kink), set something up or prepare (his phone, his FetLife profile, gear ready for the next private window), a real-life kindness or service for his wife (flowers, a treat, a job done for her), and at most one quick moment in the shower with at most one pocket item. Missions move his interest tracks forward. Beat names say the mission plainly. " : K.day ? "It runs across a whole day: spread the beats from morning to night, put the time of day in each beat\u2019s name, and give each beat\u2019s minutes as how long that part takes. " : "Length about " + Math.round(K.min[0] / 6) / 10 + "-" + Math.round(K.min[1] / 6) / 10 + " hours. ") +
+    (K.shower ? "He has about 10 minutes alone in the shower while the house is busy, with only what he could carry in his pocket (follow HIS REAL LIMITS exactly). Silent, nothing left behind, nothing to explain afterwards. A quick, quiet build with his hand is fine; if ten minutes isn\u2019t enough for him that day, it ends as a good tease. " : K.day && K.where === "discreet" ? "It is a normal day with his wife and family around him. Give 3-5 MISSIONS he can really do in a normal day, each with a real check: learn something and report back (research a technique, a device, a kink), set something up or prepare (his phone, his FetLife profile, gear ready for the next private window), a real-life kindness or service for his wife (flowers, a treat, a job done for her). Missions move his interest tracks forward. Beat names say the mission plainly. " : K.day ? "It runs across a whole day: spread the beats from morning to night, put the time of day in each beat\u2019s name, and give each beat\u2019s minutes as how long that part takes. " : "Length about " + Math.round(K.min[0] / 6) / 10 + "-" + Math.round(K.min[1] / 6) / 10 + " hours. ") +
     K.beats[0] + "-" + K.beats[1] + " beats.\n" + (ing.kind === "dday" ? "INGREDIENTS (build the scene around these):\n- kinks: " : "MAIN IDEA (one thing, done properly): ") + (ing.kinks.join(", ") || "your choice from his Into it list") +
     (ing.curious ? "\n- extra, only if it fits: one thing he is only CURIOUS about, introduced gently: " + ing.curious : "") + (ing.track ? "\n- " + (ing.kind === "dday" ? "" : "extra, only if it fits: ") + "interest track to move forward: " + ing.track : "") +
     "\n- " + (ing.kind === "dday" ? "device" : "WHAT DOES THE PHYSICAL WORK") + ": " + ing.device + (ing.visual ? "\n- visual: " + ing.visual : "") + "\n- story shape: " + ing.shape + (ing.twist ? "\n- " + (ing.kind === "dday" ? "" : "extra, only in the build, never near the end: ") + "twist: " + ing.twist : "") +
@@ -145,7 +147,7 @@ async function writeCourse(env, key, B, chat, req, sys) {
   let fin = draft;
   try { fin = await call(env, key, sys, "Here is your draft course:\n" + JSON.stringify(draft) + "\n\nCheck it hard against his REAL LIMITS and the real-life practice: is the first class truly tiny, does every class build on the one before, is every class doable where it says, are the safety classes in place, is anything there that would be noticed at home? Fix it.\n" + (B.courseFmt || "")); } catch (e) { }
   const subj = String(fin.subject || req.subject || "Course").slice(0, 60);
-  const cls = (Array.isArray(fin.classes) ? fin.classes : []).filter(c => c && c.what).slice(0, 24).map((c, i) => ({ n: i + 1, title: String(c.title || "Class " + (i + 1)).slice(0, 120), what: String(c.what).slice(0, 1200), where: ["anytime", "shower", "private"].includes(c.where) ? c.where : "anytime", minutes: Math.max(1, Math.min(600, Math.round(+c.minutes || 5))), days: Math.max(1, Math.min(30, Math.round(+c.window_days || 3))), check: ["photo", "report", "rating", "buy"].includes(c.check) ? c.check : "report", safety: String(c.safety || "").slice(0, 400), status: "locked" }));
+  const cls = (Array.isArray(fin.classes) ? fin.classes : []).filter(c => c && c.what).slice(0, 24).map((c, i) => ({ n: i + 1, title: String(c.title || "Class " + (i + 1)).slice(0, 120), what: String(c.what).slice(0, 1200), where: c.where === "anytime" ? "anytime" : ["private", "shower"].includes(c.where) ? "private" : "anytime", minutes: Math.max(1, Math.min(600, Math.round(+c.minutes || 5))), days: Math.max(1, Math.min(30, Math.round(+c.window_days || 3))), check: ["photo", "report", "rating", "buy"].includes(c.check) ? c.check : "report", safety: String(c.safety || "").slice(0, 400), status: "locked" }));
   if (cls.length < 3) throw new Error("too few classes");
   const old = have[subj];
   if (old && Array.isArray(old.classes)) { const passed = old.classes.filter(c => c.status === "passed"); if (passed.length) cls.splice(0, Math.min(passed.length, cls.length - 1), ...passed); cls.forEach((c, i) => c.n = i + 1); }
@@ -157,7 +159,7 @@ async function writeCourse(env, key, B, chat, req, sys) {
 function need(L, B, chat, now) {
   const z = (chat.ledger && chat.ledger.sit) || {}, priv = z.priv === true && +z.privUntil > now;
   const td = chat.ledger && chat.ledger.today, free = td && td.day === new Date(now + 11 * 3600000).toISOString().slice(0, 10) && td.kind === "free";
-  const order = priv || free ? ["pday", "short", "medium", "shower", "dday"] : ["dday", "shower", "short", "medium", "pday"];
+  const order = priv || free ? ["pday", "short", "medium", "dday"] : ["dday", "short", "medium", "pday"];
   return order.find(k => B.kinds[k] && (L[k] || []).length < B.kinds[k].n) || "";
 }
 
@@ -193,13 +195,15 @@ export async function dueDirector(env) {
   const les = (await getLessons(env)).filter(x => x.for !== "vesper").map(x => "- " + x.t).join("\n");
   const sys = B.brief + (B.practice ? "\n\n" + B.practice : "") + (les ? "\n\nLESSONS LEARNED from how past scenes and courses actually went with {{N}} (use them; they never override his real limits or the safety rules):\n" + les : "") + "\n\nRIGHT NOW it is " + new Date(now).toLocaleString("en-AU", { timeZone: "Australia/Melbourne", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) + " ({{N}}\u2019s local time).";
   try {
+    // nobody in his family is ever named in a scene (names come from the private settings). Same rule as famHit in index.html
+    const fam = await famTest(env), famHit = sc => { sc.uses = (sc.uses || []).filter(u => !fam(JSON.stringify(u))); return fam(JSON.stringify(sc)) ? ["it names someone in his family: take every mention of them out, everywhere. Say only when the house is empty or busy"] : []; };
     const draft = await call(env, key, sys, userText(ing, B));
     let fin = draft;
     try { fin = await call(env, key, sys, "Here is your draft scene:\n" + JSON.stringify(draft) + "\n\n" + B.critique + "\n" + B.fmt); } catch (e) { }
-    let sc = fixScene(fin, kind, B), bad = arousalCheck(sc, kind).concat(usesCheck(sc, B.own, kind));
+    let sc = fixScene(fin, kind, B), bad = famHit(sc).concat(arousalCheck(sc, kind), usesCheck(sc, B.own, kind));
     if (bad.length) {
       sc = fixScene(await call(env, key, sys, "This scene has these problems:\n- " + bad.join("\n- ") + "\n\nThe scene:\n" + JSON.stringify(fin) + "\n\nFix every one of these honestly (change what happens, not just the numbers) and return the whole scene.\n" + B.fmt), kind, B);
-      bad = arousalCheck(sc, kind).concat(usesCheck(sc, B.own, kind)); if (bad.length) throw new Error("scene rejected: " + bad[0]);
+      bad = famHit(sc).concat(arousalCheck(sc, kind), usesCheck(sc, B.own, kind)); if (bad.length) throw new Error("scene rejected: " + bad[0]);
     }
     sc.ing = ing;
     L = await getLib(env); L[kind] = (L[kind] || []).concat([sc]); await env.STORE.put("lib", JSON.stringify(L));
