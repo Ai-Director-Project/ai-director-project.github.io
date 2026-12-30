@@ -6,6 +6,9 @@
 import { pushAll } from "./push.js";
 import { logAct } from "./activity.js";
 const LOW = 2;   // US dollars
+// "run out" means GLM was refused for credit in the last hour, and since any balance typed in. A top-up clears it by itself (31 Dec:
+// it used to stay on until a balance was typed, so the app kept saying GLM had run out while it was answering).
+const isOut = (m, at, now) => at > Math.max(m.bal ? m.bal.at : 0, now - 3600000);
 const day = t => new Date(t).toLocaleDateString("en-CA", { timeZone: "Australia/Melbourne" });
 const load = async env => (await env.STORE.get("money", "json")) || { days: {} };
 const save = (env, m) => { const k = Object.keys(m.days).sort(); while (k.length > 40) delete m.days[k.shift()]; return env.STORE.put("money", JSON.stringify(m)); };
@@ -38,9 +41,10 @@ export async function dueMoney(env, now = Date.now()) {
   if (!nd && now - (m.at || 0) < 30 * 60000) return;
   await refresh(env, m, now);
   const l = left(m), h = +new Date(now).toLocaleString("en-AU", { timeZone: "Australia/Melbourne", hour: "2-digit", hour12: false }), o402 = +(await env.STORE.get("or402")) || 0;
-  const out = o402 > Math.max(m.bal ? m.bal.at : 0, now - 24 * 3600000), lvl = out || (l !== null && l < 0.15) ? "empty" : l !== null && l < LOW ? "low" : "";
+  const out = isOut(m, o402, now), lvl = out || (l !== null && l < 0.15) ? "empty" : l !== null && l < LOW ? "low" : "";
+  if (!lvl && m.told === "empty" && m.use > (m.toldUse || 0)) m.told = "";   // working again since: the next time it runs out is news
   if (lvl && m.told !== lvl && !(lvl === "low" && m.told === "empty") && h >= 8 && h < 21) {
-    m.told = lvl;
+    m.told = lvl; m.toldUse = m.use || 0;
     const amt = l === null ? "" : " (about " + (m.rate ? "A$" + (l * m.rate).toFixed(2) : "US$" + l.toFixed(2)) + " left)";
     try { await pushAll(env, { title: "Planner", body: lvl === "empty" ? "Credit has run out" + (out ? "" : amt) : "Credit is getting low" + amt, id: "credit" }); await logAct(env, { k: "message", t: "Told {{N}}: credit " + lvl + amt }); } catch (e) { }
   }
@@ -61,5 +65,5 @@ export async function moneyRoute(path, req, env, reply) {
     const b = await req.json().catch(() => ({})); for (const [d, v] of Object.entries(b.days || {}).slice(0, 5)) await addGrok(env, +v, d);
   } else if (!(path === "/money" && req.method === "GET")) return null;
   const m = await load(env), now = Date.now(), y = day(now - 86400000), view = d => { const t = m.days[d]; return t ? { glm: typeof t.s === "number" ? Math.max(0, t.e - t.s) : null, grok: t.g || 0, part: !!t.part } : null; };
-  return reply({ left: left(m), rate: m.rate || 0, today: view(day(now)), yest: view(y), yday: y, at: m.useAt || 0, err: m.err || "", out: (+(await env.STORE.get("or402")) || 0) > (m.bal ? m.bal.at : 0) });
+  return reply({ left: left(m), rate: m.rate || 0, today: view(day(now)), yest: view(y), yday: y, at: m.useAt || 0, err: m.err || "", out: isOut(m, +(await env.STORE.get("or402")) || 0, now) });
 }
