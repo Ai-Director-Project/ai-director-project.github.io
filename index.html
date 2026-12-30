@@ -877,7 +877,9 @@ async function coyBack(c){const L=sitLevel();if(!store.get('estimOn',false))retu
   if(Date.now()-c.at>HALT_BACK)return 'the Coyote rested too long to go straight back, so start low again';if(!coySetupOk())return 'the Coyote needs its channel check first';
   const z=await estimSend({action:'set',a:0,b:0,ramp:0});if(!z||!z.ok)return 'the Coyote did NOT come back ('+((z&&z.error)||'no answer')+')';
   const m={action:'set',a:c.a,b:c.b,ramp:10};if(estimRoute()==='dglab'){if(c.ta)m.trackA=c.ta;if(c.tb)m.trackB=c.tb}const r=await estimSend(m);if(!r||!r.ok)return 'the Coyote did NOT come back ('+((r&&r.error)||'no answer')+')';
-  const n=Date.now();store.set('coyLast',n);store.set('coyRaise',n);coyChipsShow();return 'the Coyote is easing back to '+snapText(c)+' over 10 seconds'}
+  const n=Date.now();store.set('coyLast',n);store.set('coyRaise',n);
+  /* STOP forgot the highest he'd had, so a change during these 10 s counted from the half-way level (21 became 8). These levels are his already. */
+  coyHwUp({a:c.a,b:c.b});store.set('coyEase',n+10000);coyChipsShow();return 'the Coyote is easing back to '+snapText(c)+' over 10 seconds'}
 /* CREDIT (30 Dec, helper/money.js): what's left and what yesterday cost, in Australian dollars. Shown once a day when the app is
    first opened, any time in Settings, and at once when GLM's credit runs out. */
 const OR_TOP={url:'https://openrouter.ai/settings/credits',label:'Tap here to top up \u2192'};
@@ -3289,14 +3291,17 @@ async function runTool(name,a){
       const fresh=now-coyLastAt()>COY_IDLE,cur={a:fresh?0:(+estimSt.a||0),b:fresh?0:(+estimSt.b||0)};
       /* ask the box itself first: if he turned it down or off by hand, count from there, not from what we last sent */
       if(act!=='resume'&&estimRoute()==='dglab'){const p=await estimSend({action:'ping',src:DRV?'drv':'app'});if(p&&p.ok)['a','b'].forEach(c=>{const e=+estimSt[c]||0,x=estimSt['r'+c];cur[c]=fresh?0:x==null?e:x>e&&e&&now>(+store.get('coyHit',0)||0)?x:Math.min(e,x)})}   /* turned UP by hand counts too, but not the tail of a zap or spank */
+      /* still easing back after a stop: count from what is really playing now (even if the phone hasn't answered yet), sharp hits go by that too, and a change never hurries the ease */
+      const ease=fresh?0:Math.max(0,Math.min(10000,(+store.get('coyEase',0)||0)-now));if(ease&&estimRoute()==='dglab'&&lvD)['a','b'].forEach(c=>{const q=lvD[c.toUpperCase()];if(q&&q.strength!=null)cur[c]=Math.min(cur[c],+q.strength||0)});
       const tops=coyTop();if(act!=='resume')coyHwUp(cur);const hw=fresh?{a:0,b:0}:coyHw();
+      if(ease&&(act==='zap'||act==='spank'))['a','b'].forEach(c=>{hw[c]=Math.min(hw[c],cur[c])});
       if(act==='resume'){const c=estimSt.paused&&coySnapNow()||store.get('coySnap',null);if(!c)return 'Nothing ran: there is nothing to go back to. Start low with set.';if(Date.now()-(+store.get('coySnapAt',0)||c.at)>HALT_BACK)return 'Nothing ran: it has rested too long to go straight back. Start low with set.';const t=await coyBack(Object.assign({},c,{at:Date.now()}));store.set('coySnap',null);return t.charAt(0).toUpperCase()+t.slice(1)+'. You only know he felt it if he tells you.'}
       if(act==='set'){const hi=coyAskedHigher();let raised=false,eased=false,newMax='';a=Object.assign({},a);
         ['a','b'].forEach(c=>{if(a[c]==null)return;const C=c.toUpperCase(),ask=Math.max(0,Math.round(+a[c]||0));let t=ask;const cv=cur[c];
           if(t>tops[c]){trims.push(tops[c]?C+' asked '+ask+', his top is '+tops[c]:C+' is off (top 0), so nothing was sent to it');t=tops[c]}
           if(t>cv){const cut=hw['x'+c]&&cv>hw[c]&&!hi,base=Math.max(cv,hw[c]);let lim=base<=0?1:base+coyStep();if(base>0&&!coyMayNew(c,base))lim=base;if(cut)lim=cv;if(t>lim){trims.push(C+' asked '+ask+', set '+lim+(cut?' (he just said it is too much)':lim===base?' (a new maximum goes 1 at a time: see how he takes this first, about '+Math.round(coyGap(c,base)/1000)+' seconds)':base<=0?' (always start at 1)':' (past his highest it is only ever 1 at a time)'));t=lim}if(t>cv)eased=true;if(t>base){raised=true;if(base>0)newMax=C+' '+t}}
           a[c]=t});
-        if(raised)store.set('coyRaise',Date.now());if(eased)a.ramp=Math.max(3,+a.ramp||3);if(newMax)trims.newMax=newMax}
+        if(raised)store.set('coyRaise',Date.now());if(eased)a.ramp=Math.max(3,ease/1000,+a.ramp||3);if(newMax)trims.newMax=newMax}
       if(act==='zap'){const chs=a.ch==='both'?['a','b']:[a.ch||'a'];if(chs.every(c=>!tops[c]))return 'Nothing ran: that channel is off (top 0).';const lim=Math.min(...chs.filter(c=>tops[c]).map(c=>Math.min(tops[c],Math.max(cur[c]+1,hw[c]))));a=Object.assign({},a,{level:Math.round(+a.level||1)});
         if(a.level>lim){trims.push('zap asked '+a.level+', sent '+lim+' (at most 1 above what is playing, or the highest he has had)');a.level=lim}
         const sec=a.secs==null?0.5:Math.max(0.1,+a.secs||0.5);if(sec>2)trims.push('zap shortened to 2 seconds');a.secs=Math.min(2,sec)}

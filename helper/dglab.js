@@ -235,9 +235,10 @@ export class DgRelay {
     let busy = false;
     for (const c of ["A", "B"]) {
       const q = s.ch[c];
-      if (q.zapUntil && now >= q.zapUntil) { q.zapUntil = 0; this.setStrength(c, q.target || 0); }
+      const hit = !!(q.zapUntil && now >= q.zapUntil);
+      if (hit) { q.zapUntil = 0; if (!q.rampMs) this.setStrength(c, q.target || 0); }   // a hit that ends while a level is still easing up goes back to the easing, not straight to the top of it
       else if (q.zapUntil) { busy = true; continue; }
-      if (q.rampMs && q.cur !== q.target) {
+      if (q.rampMs && (hit || q.cur !== q.target)) {
         const f = Math.min(1, (now - q.rampAt) / q.rampMs);
         this.setStrength(c, q.rampFrom + (q.target - q.rampFrom) * f);
         if (f < 1) busy = true; else q.rampMs = 0;
