@@ -10,6 +10,7 @@ import { famTest } from "./name.js";
 
 const GAP = 4 * 60000;          // at most one scene every 4 minutes
 const AUTO = false;                             // 30 Dec: no stocking up while things keep changing; scenes are only written when he taps "Write one now". true = keep the library full again
+const PHOTO_OLD = /made (you|him|me) do|(kept|her|my|your|old) (photo|picture|collection)|photos? (from|in) (her|my|your|the) collection|flash(es|ed|ing)? (up )?(a |one |some |his |her |my )*(photo|picture)/i;   // discreet days only (30 Dec), same as index.html
 const PER_DAY = 12, TRIES_DAY = 16;             // and at most 30 a day (cost guard)
 
 export async function getLib(env) {
@@ -88,11 +89,11 @@ function draw(kind, B, chat) {
   let device = "nothing anyone could notice: under his clothes, on his phone, in his head";
   const E = priv ? engines(B.estim, ((chat.toys && chat.toys.list) || []).filter(t => t.conn && t.n !== "Key safe").map(t => t.n)) : kind === "shower" ? ["his own hand, silently"] : [];
   if (E.length) device = pick(E, used.slice(-1).map(u => u.device));
-  const visual = Math.random() < 1 / 3 ? pick(priv ? B.visP : B.visD, used.map(u => u.visual)) : "";
+  const visual = Math.random() < 1 / 3 ? pick(priv ? (B.visP || []).filter(t => !PHOTO_OLD.test(t)) : B.visD, used.map(u => u.visual)) : "";
   const ia = (L.ints && L.ints.a) || {}, card = Object.keys(ia).filter(n => ia[n].card && play[n] !== "n" && !recentK.includes(n) && !NOT.test(n));
   if (kind !== "dday" && card.length && Math.random() < 0.5) kinks[0] = pick(card, []);
-  const usedS = used.flatMap(u => u.seeds || []), seeds = (B.seeds || []).filter(t => !usedS.includes(t)).sort(() => Math.random() - 0.5).slice(0, 5);
-  return trim({ kind, kinks, seeds, curious, track, device, visual, shape: pick(B.shapes, used.map(u => u.shape)), twist: pick(B.twists, used.map(u => u.twist)) }, (used[used.length - 1] || {}).push, (used[used.length - 1] || {}).deal);
+  const usedS = used.flatMap(u => u.seeds || []), seeds = (B.seeds || []).filter(t => !usedS.includes(t) && !(priv && PHOTO_OLD.test(t))).sort(() => Math.random() - 0.5).slice(0, 5);
+  return trim({ kind, kinks, seeds, curious, track, device, visual, shape: pick(B.shapes, used.map(u => u.shape)), twist: pick((B.twists || []).filter(t => !PHOTO_OLD.test(t)), used.map(u => u.twist)) }, (used[used.length - 1] || {}).push, (used[used.length - 1] || {}).deal);
 }
 
 function userText(ing, B) {
@@ -103,6 +104,7 @@ function userText(ing, B) {
     (ing.curious ? "\n- extra, only if it fits: one thing he is only CURIOUS about, introduced gently: " + ing.curious : "") + (ing.track ? "\n- " + (ing.kind === "dday" ? "" : "extra, only if it fits: ") + "interest track to move forward: " + ing.track : "") +
     "\n- " + (ing.kind === "dday" ? "device" : "WHAT DOES THE PHYSICAL WORK") + ": " + ing.device + (ing.visual ? "\n- visual: " + ing.visual : "") + "\n- story shape: " + ing.shape + (ing.twist ? "\n- " + (ing.kind === "dday" ? "" : "extra, only in the build, never near the end: ") + "twist: " + ing.twist : "") +
     (ing.seeds && ing.seeds.length ? "\n- ABOUT HIM (picked from his own information; build on at least two of these, and find more of your own in it):\n" + ing.seeds.map(t => "   \u2022 " + t).join("\n") : "") +
+    (K.where === "private" ? "\n- NOT IN PRIVATE SCENES: bringing back her kept photos of him, or any line about looking at what she made him do. He has had it too often; it belongs to discreet days now. Give her fresh lines every time, made for this scene." : "\n- SUITS A DISCREET DAY, now and then: one of her kept photos of him with a line about what she got him to do, only when nobody else can see his screen.") +
     (ing.push ? "\n- THE PRICE of permission to come (hangs over him early, tasted lightly in the build, paid from 8 out of 10 on top of unbroken touch): " + ing.push + (ing.deal ? "\n- HOW THE PRICE IS SETTLED: " + ing.deal : "") : "") + (ing.kind === "dday" ? "" : "\n- ONE SMALL NEW THING compared with his last scenes, in the build: the extra above if it fits, otherwise your own idea") +
     (ing.ending ? "\n- ENDING: " + ing.ending + (ing.ending === "release" ? " (he really comes; plan the stimulation so that is likely)" : "") : "") + "\n\n" + B.fmt;
 }
