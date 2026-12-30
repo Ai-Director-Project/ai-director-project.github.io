@@ -126,7 +126,7 @@ export default {
     }
 
     // Claude's way in: its own key plus his switch in Settings (door.js). Read-only; it can only leave suggestions.
-    if (path === "/door/read" || path === "/door/suggest") return doorOut(path, req, env, reply);
+    if (path === "/door/read" || path === "/door/suggest" || path === "/door/write") return doorOut(path, req, env, reply, ctx);
 
     // a clip streamed by the phone's video player: it can't send the code header, so it carries a 6-hour link token instead
     if (path === "/vault/stream" && (req.method === "GET" || req.method === "HEAD")) return vaultStream(req, env, cors);
