@@ -758,6 +758,11 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
   <p class="empty" style="margin:0 0 8px">Vesper and her Director both follow these. Saved as you type. <span id="coyNoteCount"></span></p>
   <textarea id="coyNote" maxlength="8000" class="btn" placeholder="Where the pads go, levels that suit you, how to drive you, what to avoid" style="flex:1;min-height:0;font-size:16px;line-height:1.4;width:100%;box-sizing:border-box;text-align:left;resize:none;overflow-y:auto"></textarea>
 </div>
+<div id="bigPage" hidden role="dialog" aria-label="Edit" style="position:fixed;left:0;right:0;top:0;height:100dvh;z-index:15;background:var(--sheet);display:none;flex-direction:column;box-sizing:border-box;padding:max(12px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))">
+  <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;margin-bottom:8px"><button class="btn" id="bigNo">Cancel</button><b id="bigTitle" style="flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px"></b><button class="btn primary" id="bigOk">Save</button></div>
+  <textarea id="bigTx" class="btn" aria-labelledby="bigTitle" style="flex:1;min-height:0;font-size:17px;line-height:1.45;width:100%;box-sizing:border-box;text-align:left;resize:none;overflow-y:auto"></textarea>
+  <p class="empty" id="bigCount" style="margin:6px 0 0"></p>
+</div>
 <div class="sheet-wrap" id="qr" hidden>
   <div class="sheet" role="dialog" aria-label="Pair Lovense">
     <div class="row" style="justify-content:space-between"><h2>Pair Lovense</h2><button class="btn" id="qrClose">Done</button></div>
@@ -1570,8 +1575,8 @@ function libAll(){const L=lib();return Object.keys(LIB_KINDS).flatMap(k=>L[k].ma
 function libUi(){const el=$('libStat');if(!el)return;const L=lib();el.textContent=Object.keys(LIB_KINDS).map(k=>LIB_KINDS[k].label+': '+L[k].length+' of '+LIB_KINDS[k].n).join('\n')+(dirBusy?'\nThe Director is writing one now\u2026':'')+''+(run()?'\nRunning now: "'+run().scene.title+'"':'')}
 /* an empty box is only saved over real words if he says so */
 function wordsOk(k,v,name){if(!v&&!lgBlank(ledger[k])){if(!confirm('The box is empty. Really clear '+name+' on all your devices?'))return false;ledger.clr=Object.assign({},ledger.clr,{[k]:Date.now()+1})}return true}
-setTimeout(()=>{if(!$('patSave'))return;const T=$('patTx');T.value=ledger.pat||'';setInterval(()=>{if(document.activeElement!==T&&!T.dataset.d&&T.value!==(ledger.pat||''))T.value=ledger.pat||''},5000);T.oninput=()=>{T.dataset.d=1};$('patSave').onclick=()=>{const v=T.value.trim().slice(0,3000);if(!wordsOk('pat',v,'What gets me there'))return;ledger.pat=v;delete T.dataset.d;saveLedger();try{sysFresh()}catch(e){}dirBriefPush(true).catch(()=>{});toast('Saved. New scenes are built on this.')}},0);
-setTimeout(()=>{if(!$('realSave'))return;$('realTx').value=ledger.real||'';$('realTx').oninput=()=>{$('realTx').dataset.d=1};$('realSave').onclick=()=>{const v=$('realTx').value.trim().slice(0,3000);if(!wordsOk('real',v,'your limits'))return;delete $('realTx').dataset.d;ledger.real=v;saveLedger();dirBriefPush(true).catch(()=>{});toast('Saved. The Director and Vesper now plan inside these.')}},0);
+setTimeout(()=>{if(!$('patSave'))return;const T=$('patTx');T.value=ledger.pat||'';setInterval(()=>{if(document.activeElement!==T&&!T.dataset.d&&T.value!==(ledger.pat||''))T.value=ledger.pat||''},5000);T.oninput=()=>{T.dataset.d=1};$('patSave').onclick=()=>{const v=T.value.trim().slice(0,8000);if(!wordsOk('pat',v,'What gets me there'))return;ledger.pat=v;delete T.dataset.d;saveLedger();try{sysFresh()}catch(e){}dirBriefPush(true).catch(()=>{});toast('Saved. New scenes are built on this.')}},0);
+setTimeout(()=>{if(!$('realSave'))return;$('realTx').value=ledger.real||'';$('realTx').oninput=()=>{$('realTx').dataset.d=1};$('realSave').onclick=()=>{const v=$('realTx').value.trim().slice(0,8000);if(!wordsOk('real',v,'your limits'))return;delete $('realTx').dataset.d;ledger.real=v;saveLedger();dirBriefPush(true).catch(()=>{});toast('Saved. The Director and Vesper now plan inside these.')}},0);
 setTimeout(()=>{if(!$('libPeek'))return;
   $('libPeek').onclick=()=>{const L=lib(),out=$('libList');if(!out.hidden){out.hidden=true;return}out.hidden=false;out.innerHTML='';Object.keys(LIB_KINDS).forEach(k=>L[k].forEach(x=>{const d=document.createElement('div');d.style.cssText='margin:0 0 10px;white-space:pre-wrap';d.textContent=libTxt(k,x);
     const rm=document.createElement('button');rm.className='btn';rm.textContent='Throw this one away';rm.onclick=async()=>{if(syncOn()){try{libSet((await libPost('/lib/drop',{id:x.id})).lib)}catch(e){toast('Couldn\u2019t reach the helper');return}}else{L[k]=L[k].filter(y=>y!==x);saveLedger()}libUi();d.remove()};d.appendChild(document.createElement('br'));d.appendChild(rm);out.appendChild(d)}));if(!out.children.length)out.textContent='Empty so far.'};
@@ -4148,6 +4153,23 @@ async function coyTap(k){if((k==='good'||k==='like')&&!coyComf()&&(estimSt.a||es
   const lv=byDv?dvCur(D0):0;if(byDv&&!(['L','dislike'].includes(k)&&lv>=was)){coyTooMuch(t);history.push({who:'me',text:t,at:Date.now()});saveHistory();bubble(t,'me');toast(k==='rest'?'Break':k==='good'||k==='like'?'Noted, level '+lv:k==='change'?'New pattern, level '+lv:lv===was?'Still level '+lv:'Level '+lv);return}
   const inp=$('input'),sv=inp.value;inp.value=t;send();inp.value=sv;autosize()}
 document.querySelectorAll('#coyChips [data-cf]').forEach(b=>b.onclick=()=>coyTap(b.dataset.cf));
+/* FULL-PAGE WRITING (30 Dec, he asked): a tap on a text box opens it over the whole screen, like his Coyote notes. The small box stays as
+   the preview and keeps its own saving code: Save here fills it and presses its own Save button. A draft survives the app being closed. */
+const BIG={persona:['Her character'],purposeTx:['Her purpose','purposeSave'],goalTx:['Growth goal','goalSave'],adaMem:['What she knows about you'],compWorld:['Your world'],compTastes:['Your tastes'],memFeed:['Paste for her to read',null,1],bankIn:['Task ideas',null,1],realTx:['My limits','realSave',0,8000],patTx:['What gets me there','patSave',0,8000]};
+let bigT=null,bigWas='';
+const bigKey=t=>t.id||'',bigIs=t=>t&&t.tagName==='TEXTAREA'&&(BIG[t.id]||(t.closest&&t.closest('#bankList')));
+function bigFit(){const P=$('bigPage'),v=window.visualViewport;if(P.hidden||!v)return;P.style.height=v.height+'px';P.style.top=v.offsetTop+'px'}
+function bigCount(){const n=$('bigTx').value.length,m=+$('bigTx').maxLength;$('bigCount').textContent=m>0?n+' of '+m+' characters':n+' characters'}
+function bigOpen(t){const c=BIG[t.id]||['Task details',null,1],X=$('bigTx'),d=store.get('bigDraft',null);bigT=t;bigWas=t.value;$('bigTitle').textContent=c[0];$('bigOk').textContent=c[2]?'Done':'Save';
+  if(c[3])X.maxLength=c[3];else X.removeAttribute('maxlength');X.placeholder=t.placeholder||'';X.value=t.value;if(d&&t.id&&d.id===t.id&&d.t!==t.value&&Date.now()-d.at<86400000){X.value=d.t;toast('Your unsaved changes are back')}
+  const P=$('bigPage');P.hidden=false;P.style.display='flex';X.scrollTop=0;bigCount();bigFit()}
+function bigShut(){store.set('bigDraft',null);$('bigTx').blur();const P=$('bigPage');P.hidden=true;P.style.display='none';bigT=null}
+$('bigTx').oninput=()=>{bigCount();if(bigT&&bigT.id)store.set('bigDraft',{id:bigT.id,t:$('bigTx').value,at:Date.now()})};
+$('bigNo').onclick=()=>{if($('bigTx').value!==bigWas&&!confirm('Leave without saving your changes?'))return;bigShut()};
+$('bigOk').onclick=()=>{const t=bigT,c=BIG[t.id]||[],v=$('bigTx').value;bigShut();if(v!==t.value){t.value=v;t.dispatchEvent(new Event('input',{bubbles:true}));t.dispatchEvent(new Event('change',{bubbles:true}))}if(c[1])$(c[1]).click();else if(!c[2])toast('Saved')};
+document.addEventListener('pointerdown',e=>{if(bigIs(e.target))e.target.readOnly=true},true);   /* so the keyboard doesn't jump up on the small box */
+document.addEventListener('click',e=>{if(bigIs(e.target)){e.target.blur();bigOpen(e.target)}},true);
+if(window.visualViewport){visualViewport.addEventListener('resize',bigFit);visualViewport.addEventListener('scroll',bigFit)}
 setInterval(coyChipsShow,10000);
 $('breathBtn').onclick=()=>{if(bm.on){if(bm.wantResume){bmStop(true);bmStart();return}bmStop()}else bmStart()};
 bmShowBtn();

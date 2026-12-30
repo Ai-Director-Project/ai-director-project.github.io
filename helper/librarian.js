@@ -127,7 +127,7 @@ function ncText(act, dir, lib, ledger, courses, lessons) {
   const jd = (ledger.judged || []).slice(-8).map(x => "- " + x.v + ": " + x.task + " (" + x.why + ")").join("\n") || "(not used)";
   const tr = (ledger.tracks ? JSON.stringify(ledger.tracks).slice(0, 1500) : "(none)");
   const L = (lessons || []).map((x, i) => { const ba = lessonBA(x, allS); return "#" + (i + 1) + " [" + (x.status || "active") + ", score " + (x.score || 0) + ", for " + x.for + "] " + x.t + (ba ? " | ratings " + ba : "") + (x.evidence && x.evidence.length ? " | evidence: " + x.evidence.slice(0, 3).join("; ") : ""); }).join("\n") || "(none yet)";
-  return "HIS REAL LIMITS:\n" + (typeof ledger.real === "string" ? ledger.real : JSON.stringify(ledger.real || "")).slice(0, 2500) +
+  return "HIS REAL LIMITS:\n" + (typeof ledger.real === "string" ? ledger.real : JSON.stringify(ledger.real || "")).slice(0, 8000) +
     "\n\nCURRENT LESSONS:\n" + L + "\n\nERRORS (last day):\n" + errs + "\n\nDIRECTOR: " + JSON.stringify(dir || {}).slice(0, 600) + "\nLibrary: " + cnt +
     "\n\nSCENES PERFORMED (latest, with novelty marks):\n" + sc + "\n\nHIS RATINGS OF TASKS AND MOMENTS:\n" + fb + "\n\nHIS EMOJI REACTIONS TO VESPER\u2019S MESSAGES (how she talks: tone, wording, wickedness; look for patterns across several, not one):\n" + rx + "\n\nCOURSES:\n" + cr + "\n\nTHE TAB (open):\n" + tab + "\n\nJUDGE VERDICTS:\n" + jd + "\n\nINTEREST TRACKS:\n" + tr +
     "\n\nWHAT VESPER AND THE APP DID (tool calls, last day):\n" + tools + "\n\nOTHER EVENTS:\n" + msgs;
