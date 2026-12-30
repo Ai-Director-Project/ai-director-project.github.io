@@ -4,10 +4,11 @@ import { fill, nmSet } from "./name.js";
 import { vaultRoute, vaultStream } from "./vault.js";
 import { vapidKeys, pushAll, duePush } from "./push.js";
 import { dueWake, wakeDue } from "./wake.js";
-import { logAct, readAct, READ_HASH, sha256 } from "./activity.js";
+import { logAct, readAct } from "./activity.js";
 import { dueReview, runReview, getGrowth, weekly, growthText } from "./growth.js";
 import { lgMerge, lgSame, dailyCopy, copyRoute } from "./ledger.js";
 import { getNb, nbText, nbWrite, nbRead, nbDelete } from "./notebook.js";
+import { doorOut, doorApp } from "./door.js";
 import { newsText } from "./news.js";
 import { proxyGlm } from "./ai.js";
 import { dueMoney, moneyRoute } from "./money.js";
@@ -124,22 +125,8 @@ export default {
       return new Response(text, { headers: { ...cors, "Access-Control-Allow-Origin": "*", "Content-Type": "text/plain" } });
     }
 
-    // activity log, read-only for Claude with its own token (?t=...), so the sync code never has to be shared
-    if (path === "/activity/view" && req.method === "GET") {
-      const t = new URL(req.url).searchParams.get("t") || "";
-      if (!t || (await sha256(t)) !== READ_HASH) return reply({ error: "wrong token" }, 401);
-      const days = Math.min(30, Math.max(1, +new URL(req.url).searchParams.get("days") || 7));
-      const cut = Date.now() - days * 86400000;
-      // &what=night: the librarian's and night check's reports, lessons and specialist states (no chat text, no keys)
-      if (new URL(req.url).searchParams.get("what") === "night") {
-        const g = async k => await env.STORE.get(k, "json");
-        return reply({ librep: await g("librep"), libstate: await g("libstate"), nightrep: await g("nightrep"), lessons: await g("lessons"), dirstate: await g("dirstate"), alert: await g("alert"), libmodel: await env.STORE.get("libmodel"),
-          dirCheck: await (async () => { const B = await g("dirbrief"), c = (await g("chat")) || {}, L = (await g("lib")) || {}, cnt = {};
-            for (const k of Object.keys(L)) if (Array.isArray(L[k])) cnt[k] = L[k].length;
-            const r = c.ledger && c.ledger.run; return { brief: !!(B && B.brief && B.kinds), kinds: B && B.kinds ? Object.keys(B.kinds).map(k => k + " " + (B.kinds[k].n || "")) : [], lib: cnt, running: r ? { title: r.scene && r.scene.title, beat: r.cur, started: r.started } : null }; })() });
-      }
-      return reply((await readAct(env)).filter(x => x.at >= cut));
-    }
+    // Claude's way in: its own key plus his switch in Settings (door.js). Read-only; it can only leave suggestions.
+    if (path === "/door/read" || path === "/door/suggest") return doorOut(path, req, env, reply);
 
     // a clip streamed by the phone's video player: it can't send the code header, so it carries a 6-hour link token instead
     if (path === "/vault/stream" && (req.method === "GET" || req.method === "HEAD")) return vaultStream(req, env, cors);
@@ -148,6 +135,7 @@ export default {
     if (!saved || sent !== saved) return reply({ error: "wrong code" }, 401);
     if (/^\/screen\/(newcode|state|cmd|unlink)$/.test(path) && req.method === "POST") return reply(await scrCall(env, path, await req.json().catch(() => ({}))));
 
+    if (path === "/door" || path.startsWith("/door/")) { const r = await doorApp(path, req, env, reply); if (r) return r; }
     // credit left and daily cost (money.js)
     if (path.startsWith("/money")) { const r = await moneyRoute(path, req, env, reply); if (r) return r; }
     // the Director's scene library (director.js)

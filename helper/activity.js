@@ -2,8 +2,6 @@ import { fill } from "./name.js";
 // Activity log (added 6 Dec 2026): a readable record of what Vesper and the app did, so problems can be traced.
 // Keeps about 30 days (at most 1500 entries). Each turn or wake-up is written in one go to save storage writes.
 const KEY = "activity", MAX = 1500, KEEP = 30 * 86400000;
-// SHA-256 of a read-only token Claude uses to read the log (the token itself is not stored here).
-export const READ_HASH = "e4895affab4012b4e4c4c06954ccbeae9a030b5bed6383dc1368e829c88abe0e";
 
 export async function logAct(env, items) {
   if (!Array.isArray(items)) items = [items];

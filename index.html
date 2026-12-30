@@ -261,6 +261,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
     <button class="send cam" id="fbBtn" aria-label="Give feedback">🎚️</button>
     <button class="send" id="send" aria-label="Send">➤</button>
   </div>
+  <div id="doorBar" hidden style="display:none;gap:8px;align-items:center;padding:8px 14px;border-top:1px solid var(--line)"><span style="flex:1" id="doorBarT"></span><button class="btn primary" id="doorBarGo">Look</button><button class="btn" id="doorBarNo">Later</button></div>
   <div id="haltBar" hidden style="display:none;gap:8px;align-items:center;padding:8px 14px;border-top:1px solid var(--line)"><span style="flex:1">✋ Stopped</span><button class="btn primary" id="goBtn">▶ Carry on</button><button class="btn" id="lowBtn">Start low</button></div>
   <div class="stoprow"><button class="void" id="stopBtn">STOP</button><button class="void" id="void">VOIDLOCK</button></div>
 </div>
@@ -284,6 +285,14 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
       <p style="margin:14px 0 4px"><b>Daily copies</b><br><span class="empty">Your helper keeps one a day for 14 days: limits, What gets me there, Coyote notes, her notes, ratings, tracks and tasks. No photos or clips.</span></p>
       <div class="row"><button class="btn" id="cpShow">Show daily copies</button></div>
       <div id="cpList"></div>
+    </section>
+
+    <section>
+      <h3>Let Claude in</h3>
+      <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="doorOn"> <span>Claude can read my scripts and notes</span></label>
+      <p class="empty" id="doorStat" style="margin-top:6px"></p>
+      <p class="empty" style="margin-top:6px">Turns itself off after a day. Claude can read: scripts, My limits, Your world, Your tastes, What gets me there, Coyote notes, Vesper’s notes, What she’s been doing, and costs. Never your photos, clips or chat, and nothing can be started or changed: Claude’s suggestions wait here until you tap Allow or No.</p>
+      <div class="row" style="margin-top:8px"><button class="btn" id="doorSee" hidden>See suggestions</button></div>
     </section>
 
     <section>
@@ -757,6 +766,11 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
   <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;margin-bottom:6px"><b>My Coyote notes</b><button class="btn primary" id="coyNoteDone">Done</button></div>
   <p class="empty" style="margin:0 0 8px">Vesper and her Director both follow these. Saved as you type. <span id="coyNoteCount"></span></p>
   <textarea id="coyNote" maxlength="8000" class="btn" placeholder="Where the pads go, levels that suit you, how to drive you, what to avoid" style="flex:1;min-height:0;font-size:16px;line-height:1.4;width:100%;box-sizing:border-box;text-align:left;resize:none;overflow-y:auto"></textarea>
+</div>
+<div id="doorPage" hidden role="dialog" aria-label="Claude's suggestion" style="position:fixed;inset:0;z-index:15;background:var(--sheet);display:none;flex-direction:column;box-sizing:border-box;padding:max(12px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))">
+  <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;margin-bottom:8px"><b id="doorT" style="flex:1"></b><button class="btn" id="doorLater">Later</button></div>
+  <div id="doorBody" style="flex:1;min-height:0;overflow-y:auto;font-size:16px;line-height:1.45"></div>
+  <div class="row" style="margin-top:10px;gap:10px;flex-wrap:nowrap"><button class="btn" id="doorNo" style="flex:1">No</button><button class="btn primary" id="doorYes" style="flex:1">Allow</button></div>
 </div>
 <div id="bigPage" hidden role="dialog" aria-label="Edit" style="position:fixed;left:0;right:0;top:0;height:100dvh;z-index:15;background:var(--sheet);display:none;flex-direction:column;box-sizing:border-box;padding:max(12px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))">
   <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;margin-bottom:8px"><button class="btn" id="bigNo">Cancel</button><b id="bigTitle" style="flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px"></b><button class="btn primary" id="bigOk">Save</button></div>
@@ -4154,6 +4168,35 @@ async function coyTap(k){if((k==='good'||k==='like')&&!coyComf()&&(estimSt.a||es
   const lv=byDv?dvCur(D0):0;if(byDv&&!(['L','dislike'].includes(k)&&lv>=was)){coyTooMuch(t);history.push({who:'me',text:t,at:Date.now()});saveHistory();bubble(t,'me');toast(k==='rest'?'Break':k==='good'||k==='like'?'Noted, level '+lv:k==='change'?'New pattern, level '+lv:lv===was?'Still level '+lv:'Level '+lv);return}
   const inp=$('input'),sv=inp.value;inp.value=t;send();inp.value=sv;autosize()}
 document.querySelectorAll('#coyChips [data-cf]').forEach(b=>b.onclick=()=>coyTap(b.dataset.cf));
+/* LET CLAUDE IN (30 Dec, helper/door.js): a switch he holds. Claude can read a fixed list and leave suggestions; nothing changes until he
+   taps Allow here. Vesper has no tool for any of this. The bar never shows during a drive, scene or clip, or beside someone, and says nothing private. */
+let doorD=null,doorBusy=false,doorHush=0;
+async function doorCall(p,b){const r=await fetch(HELPER+'/door'+p,b?{method:'POST',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify(b)}:{headers:{'X-Code':syncCode}});if(!r.ok)throw new Error('helper '+r.status);doorD=await r.json();doorUi();return doorD}
+const doorBit=w=>({scripts:'scripts',words:'limits and notes in your own words',notes:'Vesper\u2019s notes',activity:'what she\u2019s been doing',costs:'costs'}[w]||w);
+function doorUi(){const D=doorD||{},S=D.sug||[],n=S.length,tm=t=>new Date(t).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'});$('doorOn').checked=!!D.on;
+  $('doorStat').textContent=!syncOn()?'Connect this device to the helper first.':!doorD?'':(D.on?'ON until '+tm(D.until)+'.':'Off: Claude can\u2019t see anything.')+((D.read||[]).length?' Last read: '+D.read.slice(0,3).map(x=>doorBit(x.w)+' ('+tm(x.at)+')').join(', ')+'.':'');
+  const q=$('doorSee');q.hidden=!n;q.textContent='See '+n+' suggestion'+(n===1?'':'s');
+  const ok=n&&Date.now()>doorHush&&sitLevel()!=='beside'&&!dv()&&!run()&&!vPl&&!halted(),b=$('doorBar');b.hidden=!ok;b.style.display=ok?'flex':'none';$('doorBarT').textContent=n+' suggestion'+(n===1?'':'s')+' from Claude'}
+const doorNow=f=>f==='real'?ledger.real||'':f==='pat'?ledger.pat||'':f==='coy'?store.get('coyoteNote','')||'':comp()[f]||'';
+function doorShow(){const s=((doorD||{}).sug||[])[0],P=$('doorPage');if(!s){P.hidden=true;P.style.display='none';return}
+  const B=$('doorBody'),add=(t,c)=>{const e=document.createElement('div');e.textContent=t;e.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 12px;'+(c||'');B.appendChild(e);return e};B.innerHTML='';B.dataset.id=s.id;$('doorT').textContent=s.title;
+  if(s.why)add('Why: '+s.why,'opacity:.75');$('doorYes').disabled=false;
+  if(s.kind==='text'){const cur=doorNow(s.field);if(cur.trim()!==String(s.old||'').trim()){add('You\u2019ve changed this since Claude read it, so it can\u2019t be allowed. Tap No, then ask Claude to look again.','color:#ff6b6b;font-weight:600');$('doorYes').disabled=true}
+    add('It would say:','font-weight:600;margin-bottom:4px');add(s.text);if(cur){const d=document.createElement('details'),m=document.createElement('summary');m.textContent='What it says now';d.appendChild(m);B.appendChild(d);const o=add(cur,'opacity:.75;margin-top:8px');d.appendChild(o)}}
+  else if(s.kind==='drop'){add('These would be deleted for good:','font-weight:600;margin-bottom:4px');(s.items||[]).forEach(x=>add('\u2022 '+x.t,'margin-bottom:4px'))}
+  else{add('This app is out of date. Close it fully and open it again.');$('doorYes').disabled=true}
+  B.scrollTop=0;P.hidden=false;P.style.display='flex'}
+async function doorDo(s){if(s.kind==='drop'){for(const x of s.items)libSet((await libPost('/lib/drop',{id:x.id})).lib);libUi();return}
+  const f=s.field,v=s.text;if(f==='real'||f==='pat'){ledger[f]=v;const T=$(f==='real'?'realTx':'patTx');T.value=v;delete T.dataset.d;saveLedger()}
+  else if(f==='coy'){store.set('coyoteNote',v.slice(0,8000));store.set('coyAt',Date.now());$('coyNote').value=v;toysTouch();coyNoteShow()}
+  else{ledger.comp=Object.assign({},comp(),{[f]:v,at:Date.now()});saveLedger();compUI()}
+  try{sysFresh()}catch(e){}dirBriefPush(true).catch(()=>{})}
+async function doorAns(yes){const s=((doorD||{}).sug||[]).find(x=>x.id===$('doorBody').dataset.id);if(!s||doorBusy)return;doorBusy=true;try{if(yes){if(s.kind==='text'&&doorNow(s.field).trim()!==String(s.old||'').trim()){doorShow();return}await doorDo(s)}await doorCall('/answer',{id:s.id,yes});toast(yes?'Done':'Left as it was');doorShow()}catch(e){toast('Couldn\u2019t reach the helper. Try again.')}finally{doorBusy=false}}
+$('doorOn').onchange=async e=>{const on=e.target.checked;if(!syncOn()){e.target.checked=false;toast('Connect this device to the helper first');return}try{await doorCall('/set',{on});toast(on?'Claude can read for a day':'Off. Claude can\u2019t see anything.')}catch(x){e.target.checked=!on;toast('Couldn\u2019t reach the helper. Nothing changed.')}};
+$('doorSee').onclick=$('doorBarGo').onclick=doorShow;$('doorBarNo').onclick=()=>{doorHush=Date.now()+3600000;doorUi()};$('doorLater').onclick=()=>{doorHush=Date.now()+3600000;$('doorPage').hidden=true;$('doorPage').style.display='none';doorUi()};
+$('doorNo').onclick=()=>doorAns(false);$('doorYes').onclick=()=>doorAns(true);
+const doorPoll=()=>{if(syncOn()&&!document.hidden)doorCall('').catch(()=>{})};setTimeout(doorPoll,6000);
+setInterval(()=>{if(doorD&&(doorD.on||(doorD.sug||[]).length))doorPoll()},45000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(doorPoll,1500)});
 /* FULL-PAGE WRITING (30 Dec, he asked): a tap on a text box opens it over the whole screen, like his Coyote notes. The small box stays as
    the preview and keeps its own saving code: Save here fills it and presses its own Save button. A draft survives the app being closed. */
 const BIG={persona:['Her character'],purposeTx:['Her purpose','purposeSave'],goalTx:['Growth goal','goalSave'],adaMem:['What she knows about you'],compWorld:['Your world'],compTastes:['Your tastes'],memFeed:['Paste for her to read',null,1],bankIn:['Task ideas',null,1],realTx:['My limits','realSave',0,8000],patTx:['What gets me there','patSave',0,8000]};
