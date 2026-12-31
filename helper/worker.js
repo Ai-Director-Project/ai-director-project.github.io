@@ -4,7 +4,7 @@ import { fill, nmSet } from "./name.js";
 import { vaultRoute, vaultStream } from "./vault.js";
 import { vapidKeys, pushAll, duePush } from "./push.js";
 import { dueWake, wakeDue } from "./wake.js";
-import { logAct, readAct } from "./activity.js";
+import { logAct, readAct, dueLog } from "./activity.js";
 import { dueReview, runReview, getGrowth, weekly, growthText } from "./growth.js";
 import { lgMerge, lgSame, dailyCopy, copyRoute } from "./ledger.js";
 import { getNb, nbText, nbWrite, nbRead, nbDelete } from "./notebook.js";
@@ -55,7 +55,7 @@ const dgCall = async (env, path, body) => (await dg(env).fetch("https://dg" + pa
 
 export default {
   async scheduled(event, env, ctx) {
-    if (env.STORE) ctx.waitUntil(Promise.all([duePush(env), dueWake(env), dueReview(env), dueDirector(env), dueLibrarian(env), dueAlert(env), dueMoney(env)]));
+    if (env.STORE) ctx.waitUntil(Promise.all([duePush(env), dueWake(env), dueReview(env), dueDirector(env), dueLibrarian(env), dueAlert(env), dueMoney(env), dueLog(env)].map(p => p.catch(e => console.log("cron", e && e.message)))));
   },
   async fetch(req, env, ctx) {
     // the DG-LAB phone app connects here by websocket (address from the QR code); the relay checks the code
@@ -216,7 +216,7 @@ export default {
       const src = String(b.src || "app").slice(0, 10);
       // stop, VOIDLOCK and unlock always go to BOTH routes
       if (["stop", "voidlock", "unlock"].includes(act)) {
-        const [x, d] = await Promise.all([estimXtoys(env, b), env.DGRELAY ? dgCall(env, "/cmd", { action: act }).catch(e => ({ ok: false })) : { ok: false }]);
+        const [x, d] = await Promise.all([estimXtoys(env, b).catch(() => ({ ok: false })), env.DGRELAY ? dgCall(env, "/cmd", { action: act }).catch(e => ({ ok: false })) : { ok: false }]);
         const ok = !!(x.ok || d.ok);
         await logAct(env, { k: ok ? "estim" : "estim-fail", t: act + " (both routes)", s: src });
         return reply({ ok, route, xtoys: x, dglab: d, state: route === "dglab" ? d.state : x.state });
@@ -276,18 +276,22 @@ export default {
       const ml = bl ? lgMerge(old.ledger, bl) : old.ledger;   // part by part, see ledger.js
       merged.ledger = ml && old.ledger && lgSame(ml, old.ledger) ? old.ledger : ml;
       const same = JSON.stringify(merged.history) === JSON.stringify(old.history || []) && merged.cleared === (old.cleared || 0) && merged.persona === old.persona && merged.cage === old.cage && merged.plan === old.plan && merged.ledger === old.ledger && merged.toys === old.toys;
-      if (!same) { await nmSet(env, merged, old); await dailyCopy(env, old, merged); merged.updated = Date.now(); await env.STORE.put("chat", JSON.stringify(merged));
+      let full = false;   // the day's saves are used up: the device keeps its copy and sends it again next time
+      if (!same) { try { await nmSet(env, merged, old); await dailyCopy(env, old, merged); merged.updated = Date.now(); merged.logAt = old.logAt || 0;
+        // the longer log below is written every 5 minutes at most (the chat here holds the last 200 messages), and always before a clear
+        const log = Date.now() - merged.logAt > 300000 || merged.cleared !== (old.cleared || 0); if (log) merged.logAt = Date.now();
+        await env.STORE.put("chat", JSON.stringify(merged));
         // longer log for the librarian (28 Dec): the chat itself keeps only 60 messages, so a busy evening's start was lost
         // before the nightly read. Keep visible messages for 48 hours (max 600), deduplicated by time + speaker.
-        try {
+        if (log) try {
           const lg = (await env.STORE.get("chatlog", "json")) || [], seen = new Set(lg.map(m => m.id || (m.at + m.who))), cut = Date.now() - 48 * 3600000;
-          for (const m of merged.history || []) if (m && !m.hide && m.at && !seen.has(m.id || (m.at + m.who))) { lg.push({ id: m.id, at: m.at, who: m.who, text: String(m.text || "").slice(0, 1500) }); seen.add(m.id || (m.at + m.who)); }
+          for (const m of (old.history || []).concat(merged.history || [])) if (m && !m.hide && m.at && !seen.has(m.id || (m.at + m.who))) { lg.push({ id: m.id, at: m.at, who: m.who, text: String(m.text || "").slice(0, 1500) }); seen.add(m.id || (m.at + m.who)); }
           const keep = lg.filter(m => m.at > cut).sort((a, b) => a.at - b.at).slice(-600);
           await env.STORE.put("chatlog", JSON.stringify(keep));
         } catch (e) { }
-      }
+      } catch (e) { full = true; } }
       else merged.updated = old.updated || 0;
-      return reply({ history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, toys: merged.toys || null, wake: (await env.STORE.get("wake", "json")) || null, growthText: growthText(await getGrowth(env)), who: (await env.STORE.get("who", "json")) || null, notebookText: nbText(await getNb(env)), newsText: newsText(), chk: (await env.STORE.get("lastchk", "json")) || null, lib: await getLib(env), courses: await getCourses(env), lessons: await getLessons(env) });
+      return reply({ full, history: merged.history, cleared: merged.cleared, updated: merged.updated, cage: merged.cage || null, plan: merged.plan || null, ledger: merged.ledger || null, toys: merged.toys || null, wake: (await env.STORE.get("wake", "json")) || null, growthText: growthText(await getGrowth(env)), who: (await env.STORE.get("who", "json")) || null, notebookText: nbText(await getNb(env)), newsText: newsText(), chk: (await env.STORE.get("lastchk", "json")) || null, lib: await getLib(env), courses: await getCourses(env), lessons: await getLessons(env) });
     }
     // Vesper's instructions, kept so the helper can wake her while the app is closed
     if (path === "/sys" && req.method === "PUT") {
@@ -525,7 +529,7 @@ async function estimXtoys(env, b) {
     if (msg.action === "voidlock") st.locked = true;
     if (msg.action === "unlock") st.locked = false;
     st.at = Date.now(); st.last = msg.action;
-    await env.STORE.put("estim", JSON.stringify(st));
+    try { await env.STORE.put("estim", JSON.stringify(st)); } catch (e) { }   // a STOP must never fail because a save did (31 Dec)
   }
   return { ok, status, msg, state: st };
 }

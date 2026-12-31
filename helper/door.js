@@ -45,7 +45,7 @@ export async function doorOut(path, req, env, reply, ctx) {
     const w = u.searchParams.get("what") || "";
     if (!Object.hasOwn(READ, w)) return reply({ error: "can read: " + Object.keys(READ).join(", ") }, 400);
     const out = await READ[w](env, u);
-    d.read = [{ at: Date.now(), w }].concat(d.read || []).slice(0, 20); await env.STORE.put("door", JSON.stringify(d));
+    d.read = [{ at: Date.now(), w }].concat(d.read || []).slice(0, 20); try { await env.STORE.put("door", JSON.stringify(d)); } catch (e) { }
     await logAct(env, { k: "note", t: "Claude read: " + w, s: "claude" });
     return reply({ until: d.until, what: w, data: out });
   }

@@ -6,7 +6,7 @@
 // he chooses the model: GLM (her own brain, no extra key), Claude or ChatGPT (each needs its own API key).
 import { fill, famTest } from "./name.js";
 import { aiChat } from "./ai.js";
-import { logAct } from "./activity.js";
+import { logAct, readAct } from "./activity.js";
 import { pushAll } from "./push.js";
 
 const HOUR = 3, MIN = 40; // local time, after the nightly review
@@ -58,7 +58,9 @@ export async function runLibrarian(env, manual) {
   const chat = (await env.STORE.get("chat", "json")) || { history: [] };
   const ledger = chat.ledger || {};
   const model = (await env.STORE.get("libmodel")) || "glm";
-  const lg = (await env.STORE.get("chatlog", "json")) || [];
+  const lg = (await env.STORE.get("chatlog", "json")) || [], has = new Set(lg.map(x => x.id || (x.at + x.who)));
+  for (const m of chat.history || []) if (m && m.at && !has.has(m.id || (m.at + m.who))) lg.push(m);   // the longer log can be a few minutes behind the chat
+  lg.sort((a, b) => (a.at || 0) - (b.at || 0));
   const chatTxt = (lg.length ? lg : (chat.history || [])).filter(x => !x.hide && x.at && now - x.at < 36 * 3600000).slice(-300)
     .map(x => (x.who === "me" ? "{{NN}}: " : "VESPER: ") + String(x.text || "").slice(0, 400)).join("\n") || "(no chat)";
   let j;
@@ -146,7 +148,7 @@ export async function runNightCheck(env, manual) {
   const L0 = (await env.STORE.get("lessons", "json")) || { items: [] };
   let j;
   try {
-    const t = await ask(env, model, NC_SYS, ncText(await env.STORE.get("activity", "json"), await env.STORE.get("dirstate", "json"), await env.STORE.get("lib", "json"), ledger, await env.STORE.get("courses", "json"), L0.items));
+    const t = await ask(env, model, NC_SYS, ncText(await readAct(env), await env.STORE.get("dirstate", "json"), await env.STORE.get("lib", "json"), ledger, await env.STORE.get("courses", "json"), L0.items));
     j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
   } catch (e) {
     await logAct(env, { k: "error", t: "Night check (" + model + ") failed: " + (e.message || e) });

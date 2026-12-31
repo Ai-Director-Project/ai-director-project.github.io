@@ -4,6 +4,7 @@
 // Strengths are real Coyote levels, never above his own top (set in Planner; 0 = channel off) or the DG-LAB app's limit.
 // Safety: VOIDLOCK stops and locks; nothing plays again until Unlock. No command from Planner for 15 min = stop.
 
+import { logRoom } from "./activity.js";
 import { screenDo } from "./screen.js";
 
 // Built-in waveforms from DG-LAB's open-source pack (V3 format: 4 frequency bytes + 4 intensity bytes, 100 ms each)
@@ -104,6 +105,7 @@ export class DgRelay {
 
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith("/alog/")) return new Response(JSON.stringify(await logRoom(this.ctx, url.pathname, await req.json().catch(() => ({})))), { headers: { "Content-Type": "application/json" } });   // the activity log's waiting room: its own object, nothing to do with the Coyote
     if (url.pathname.startsWith("/screen/")) return new Response(JSON.stringify(await screenDo(this.ctx, url.pathname, await req.json().catch(() => ({})))), { headers: { "Content-Type": "application/json" } });   // her clip remote: a separate instance, nothing to do with the Coyote
     const s = await this.load();
     if (!s.ctrlId) { s.ctrlId = crypto.randomUUID(); await this.save(); }

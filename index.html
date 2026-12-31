@@ -2789,10 +2789,12 @@ async function syncMem(manual){if(!syncOn())return false;
 /* shared chat through the helper (phone, tablet and later Vesper herself) */
 let chatT=null,chatCleared=store.get('chatCleared',0);
 function chatSoon(){if(!syncOn())return;clearTimeout(chatT);chatT=setTimeout(syncChat,2000)}
+function fullNote(){const k=new Date().toISOString().slice(0,10);if(store.get('fullDay','')===k)return;store.set('fullDay',k);   /* the allowance starts again at 00:00 UTC */
+  const t=new Date();t.setUTCHours(24,0,0,0);note('Your helper has used up today\u2019s saves. Everything is safe on this device, but your phone and tablet won\u2019t match until '+t.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'. STOP still works.')}
 async function syncChat(){if(!syncOn())return;if(busy){chatSoon();return}
   const before=history.map(m=>m.id).join();
   try{const r=await fetch(HELPER+'/chat',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({history:history.slice(-60),cleared:chatCleared,persona,cage,plan,ledger,toys:{at:toysAt,list:toys,coy:store.get('coyoteNote',''),ca:coyAt(),cd:store.get('coyDisc',false),cl:coyDcap()}})});
-    if(!r.ok)return;const d=await r.json();if(!d||!Array.isArray(d.history))return;
+    if(!r.ok)return;const d=await r.json();if(!d||!Array.isArray(d.history))return;if(d.full)fullNote();
     if(busy||history.map(m=>m.id).join()!==before){chatSoon();return}
     if(d.cage&&(+d.cage.at||0)>(+cage.at||0)){cage=d.cage;store.set('cage',cage)}
     if(d.plan&&(+d.plan.at||0)>(+plan.at||0)){plan=d.plan;store.set('plan',plan)}
