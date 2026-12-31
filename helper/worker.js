@@ -12,6 +12,7 @@ import { doorOut, doorApp } from "./door.js";
 import { newsText } from "./news.js";
 import { proxyGlm } from "./ai.js";
 import { dueMoney, moneyRoute } from "./money.js";
+import { playRoute, dueSess } from "./play.js";
 import { dueDirector, dirRoute, getLib, getCourses } from "./director.js";
 import { dueLibrarian, libRoute, dueAlert, getLessons } from "./librarian.js";
 const ORIGIN = "https://ai-director-project.github.io";
@@ -55,7 +56,7 @@ const dgCall = async (env, path, body) => (await dg(env).fetch("https://dg" + pa
 
 export default {
   async scheduled(event, env, ctx) {
-    if (env.STORE) ctx.waitUntil(Promise.all([duePush(env), dueWake(env), dueReview(env), dueDirector(env), dueLibrarian(env), dueAlert(env), dueMoney(env), dueLog(env)].map(p => p.catch(e => console.log("cron", e && e.message)))));
+    if (env.STORE) ctx.waitUntil(Promise.all([duePush(env), dueWake(env), dueReview(env), dueDirector(env), dueLibrarian(env), dueAlert(env), dueMoney(env), dueLog(env), dueSess(env)].map(p => p.catch(e => console.log("cron", e && e.message)))));
   },
   async fetch(req, env, ctx) {
     // the DG-LAB phone app connects here by websocket (address from the QR code); the relay checks the code
@@ -136,6 +137,8 @@ export default {
     if (/^\/screen\/(newcode|state|cmd|unlink)$/.test(path) && req.method === "POST") return reply(await scrCall(env, path, await req.json().catch(() => ({}))));
 
     if (path === "/door" || path.startsWith("/door/")) { const r = await doorApp(path, req, env, reply); if (r) return r; }
+    // written sessions and his booked time (play.js)
+    if (path === "/play" || path.startsWith("/play/")) { const r = await playRoute(path, req, env, reply); if (r) return r; }
     // credit left and daily cost (money.js)
     if (path.startsWith("/money")) { const r = await moneyRoute(path, req, env, reply); if (r) return r; }
     // the Director's scene library (director.js)

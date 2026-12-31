@@ -20,7 +20,7 @@ const parts = t => Object.fromEntries(new Intl.DateTimeFormat("en-AU", { timeZon
   .formatToParts(new Date(t)).map(p => [p.type, p.value]));
 const dayOf = t => { const p = parts(t); return p.year + "-" + p.month + "-" + p.day; };
 const hourOf = t => +parts(t).hour;
-const quiet = t => { const h = hourOf(t); return h >= QUIET_FROM || h < QUIET_TO; };
+export const quiet = t => { const h = hourOf(t); return h >= QUIET_FROM || h < QUIET_TO; };
 const stamp = t => new Date(t).toLocaleString("en-AU", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).toLowerCase();
 const fmtMins = m => { m = Math.round(m); if (m < 60) return m + " minutes"; if (m < 1440) return Math.round(m / 6) / 10 + " hours"; return Math.round(m / 144) / 10 + " days"; };
 

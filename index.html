@@ -262,6 +262,8 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
     <button class="send" id="send" aria-label="Send">➤</button>
   </div>
   <div id="doorBar" hidden style="display:none;gap:8px;align-items:center;padding:8px 14px;border-top:1px solid var(--line)"><span style="flex:1" id="doorBarT"></span><button class="btn primary" id="doorBarGo">Look</button><button class="btn" id="doorBarNo">Later</button></div>
+  <div id="spKit" hidden style="display:none;gap:8px;align-items:center;padding:8px 14px;border-top:1px solid var(--line)"><span style="flex:1" id="spKitT"></span><button class="btn primary" id="spKitGo">Open</button></div>
+  <div id="spBar" hidden style="display:none;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--line)"></div>
   <div id="haltBar" hidden style="display:none;gap:8px;align-items:center;padding:8px 14px;border-top:1px solid var(--line)"><span style="flex:1">✋ Stopped</span><button class="btn primary" id="goBtn">▶ Carry on</button><button class="btn" id="lowBtn">Start low</button></div>
   <div class="stoprow"><button class="void" id="stopBtn">STOP</button><button class="void" id="void">VOIDLOCK</button></div>
 </div>
@@ -647,7 +649,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
   <div class="sheet" role="dialog" aria-label="Toys">
     <div class="row" style="justify-content:space-between"><div class="row"><button class="tab on" id="tabT">Toys</button><button class="tab" id="tabP">Play</button></div><button class="btn" id="toysClose">Done</button></div>
     <div id="paneP" hidden>
-      <div class="pchips" id="pSub" style="margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px"><span class="pk y" data-sub="hw">Homework</span><span class="pk" data-sub="crs">Courses</span><span class="pk" data-sub="lim">My limits</span><span class="pk" data-sub="list">Checklist</span><span class="pk" data-sub="trk">Tracks</span><span class="pk" data-sub="dir">Director</span><span class="pk" data-sub="vault">Vault</span></div>
+      <div class="pchips" id="pSub" style="margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px"><span class="pk y" data-sub="hw">Homework</span><span class="pk" data-sub="crs">Courses</span><span class="pk" data-sub="lim">My limits</span><span class="pk" data-sub="list">Checklist</span><span class="pk" data-sub="trk">Tracks</span><span class="pk" data-sub="scr">Scripts</span><span class="pk" data-sub="dir">Director</span><span class="pk" data-sub="vault">Vault</span></div>
       <div data-pane="hw">
         <p class="empty" style="margin:0 0 8px">What Vesper has set you, one class from each course. No deadlines: do each one when you get a window it fits, then tap Done it.</p>
         <div id="hwList" style="font-size:14px;line-height:1.45"></div>
@@ -700,6 +702,14 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
         <p class="empty" style="margin:0 0 8px">She can pause, skip or black out the clip you’re watching, put her words across it, and turn it down while she talks. Private only. Works on SpankBang, Eporner, XVideos, XNXX and xHamster.</p>
         <div class="row" style="gap:8px"><button class="btn" id="webLink">Link Firefox</button><button class="btn" id="webOff" hidden>Unlink</button></div>
         <div id="webCode" hidden style="font-size:28px;font-weight:700;margin:10px 0"></div><div id="webSt" class="empty" style="margin:8px 0 0"></div>
+      </div>
+      <div data-pane="scr" hidden>
+        <p style="margin:0 0 4px"><b>Your time coming up</b></p>
+        <p class="empty" id="spNow" style="margin:0 0 8px"></p>
+        <div class="row" id="spForm" style="gap:8px;flex-wrap:wrap;margin-bottom:14px"><select id="spDay" class="btn"><option value="today">Today</option><option value="tomorrow" selected>Tomorrow</option></select><input type="time" id="spFrom" class="btn" value="09:00" aria-label="From" style="font-size:16px"><input type="time" id="spTo" class="btn" value="12:00" aria-label="To" style="font-size:16px"><button class="btn primary" id="spBook">Set it</button></div>
+        <button class="btn" id="spUnbook" hidden style="margin-bottom:14px">Cancel it</button>
+        <p style="margin:0 0 4px"><b>Written sessions</b><br><span class="empty">She performs these word for word, in her own voice. Say or tap “hold on” any time and she’ll sort it out with you. STOP stops everything.</span></p>
+        <div id="spList"></div>
       </div>
       <div data-pane="dir" hidden>
         <p style="margin:0 0 4px"><b>What gets me there</b><br><span class="empty">In your own words. Every private scene is built on this. Private: kept on your devices and helper only.</span></p>
@@ -766,6 +776,11 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
   <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;margin-bottom:6px"><b>My Coyote notes</b><button class="btn primary" id="coyNoteDone">Done</button></div>
   <p class="empty" style="margin:0 0 8px">Vesper and her Director both follow these. Saved as you type. <span id="coyNoteCount"></span></p>
   <textarea id="coyNote" maxlength="8000" class="btn" placeholder="Where the pads go, levels that suit you, how to drive you, what to avoid" style="flex:1;min-height:0;font-size:16px;line-height:1.4;width:100%;box-sizing:border-box;text-align:left;resize:none;overflow-y:auto"></textarea>
+</div>
+<div id="spPage" hidden role="dialog" aria-label="Get ready" style="position:fixed;inset:0;z-index:15;background:var(--sheet);display:none;flex-direction:column;box-sizing:border-box;padding:max(12px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))">
+  <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;margin-bottom:8px"><b id="spT" style="flex:1"></b><button class="btn" id="spX">Close</button></div>
+  <div id="spPgB" style="flex:1;min-height:0;overflow-y:auto;font-size:16px;line-height:1.45"></div>
+  <button class="btn primary" id="spGo" style="margin-top:10px">Start</button>
 </div>
 <div id="doorPage" hidden role="dialog" aria-label="Claude's suggestion" style="position:fixed;inset:0;z-index:15;background:var(--sheet);display:none;flex-direction:column;box-sizing:border-box;padding:max(12px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))">
   <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;margin-bottom:8px"><b id="doorT" style="flex:1"></b><button class="btn" id="doorLater">Later</button></div>
@@ -876,10 +891,11 @@ function goSince(h){return history.some(m=>m.who==='me'&&!m.hide&&(+m.at||0)>h.a
 function haltBar(){const b=$('haltBar');if(!b)return;const h=halted();b.hidden=!h;b.style.display=h?'flex':'none'}
 function coySnapNow(){return (estimSt.a||estimSt.b)?{a:+estimSt.a||0,b:+estimSt.b||0,ta:estimSt.ta||'',tb:estimSt.tb||'',lv:1,at:Date.now()}:null}
 function snapText(c){const f=(n,l,t)=>l?n+' level '+l+(t?' '+t:''):'';return [f('A',c.a,c.ta),f('B',c.b,c.tb)].filter(Boolean).join(', ')}
-async function stopNow(how){const was=halted(),snap=coySnapNow(),toysOn=connectedLov().length>0,vid=!!(vPl&&vPl.started()&&!vPl.hold);const webP=!!(webLive()&&!web.paused);const live=!!(webP||snap||vPl||run()||estimSt.paused||later.some(x=>x.k==='toy')||(toyLog.length&&toysOn));
+async function stopNow(how){const was=halted(),snap=coySnapNow(),toysOn=connectedLov().length>0,vid=!!(vPl&&vPl.started()&&!vPl.hold);const webP=!!(webLive()&&!web.paused);const live=!!(webP||snap||vPl||spOn()||run()||estimSt.paused||later.some(x=>x.k==='toy')||(toyLog.length&&toysOn));
   if(live||was)store.set('halt',{at:Date.now(),coy:snap||(was&&was.coy)||null,vid:vid||!!(was&&was.vid),web:webP||!!(was&&was.web)});
   stopVoice();if(webLive()){webSend('pause');webSend('light')}if(vid)vHold(true,'him');if(later.some(x=>x.k==='toy')){later=later.filter(x=>x.k!=='toy');saveLater()}haltBar();
   store.set('coySeen',Date.now());const job=[];if(estimReady()||estimSt.at)job.push(estimSend({action:'stop'}).then(r=>r&&r.ok?'':'the Coyote'));if(toysOn)job.push(toyCall({action:'GEMINI_STOP'}).then(r=>toyOk(r)?'':'the toys').catch(()=>'the toys'));
+  {const q=SP();if(q&&['run','find'].includes(q.st)){q.was=q.st;q.st='halt';q.heldAt=Date.now();spSave(q);spClipStop()}}
   store.set('coyLast',0);store.set('coyHw',null);coyChipsShow();try{act('tool','STOP ('+how+')'+(snap?', was '+snapText(snap):''))}catch(e){}
   const bad=(await Promise.all(job)).filter(Boolean);
   if(bad.length&&live)note('\u26A0\uFE0F Stop didn\u2019t reach '+bad.join(' and ')+'. Turn a dial on the Coyote or use the toy\u2019s off button.');else if(live)note('\u270B Stopped. Say or tap \u201Ccarry on\u201D when you\u2019re ready.');
@@ -1181,10 +1197,10 @@ async function runLater(){const now=Date.now();const due=later.filter(x=>x.due<=
       else{note('\u23F1 Time\u2019s up'+(x.label?': '+x.label:''));try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}
         if(!late)timerDone(x)}}}
   if(!later.length)clearInterval(laterTick);showLater()}
-async function timerDone(x){for(let i=0;busy&&i<60;i++)await new Promise(r=>setTimeout(r,1000));if(busy||!apiKey)return;busy=true;
+async function timerDone(x){if(spOn())return;for(let i=0;busy&&i<60;i++)await new Promise(r=>setTimeout(r,1000));if(busy||!apiKey)return;busy=true;
   history.push({who:'me',hide:true,text:'[The app: your '+fmtMins(x.sec/60)+' timer'+(x.label?' ("'+x.label+'")':'')+' has just finished. Carry on in character.]'});saveHistory();
   const t=bubble('typing\u2026','them typing');try{handleReply(t,await askGrok())}catch(e){t.remove();markLatest()}busy=false}
-async function wakeDone(x,lateMs){for(let i=0;busy&&i<60;i++)await new Promise(r=>setTimeout(r,1000));if(busy||!apiKey)return;busy=true;
+async function wakeDone(x,lateMs){if(spOn())return;for(let i=0;busy&&i<60;i++)await new Promise(r=>setTimeout(r,1000));if(busy||!apiKey)return;busy=true;
   history.push({who:'me',hide:true,text:'[The app: your private wake-up'+(x.note?' ("'+x.note+'")':'')+' has come round'+(lateMs?' '+fmtMins(lateMs/60000)+' late, because the app was closed or in the background':'')+'. {{N}} can’t see this. Look at where things are, use your tools if you want to change anything, then either write to {{N}} or reply with just [QUIET].]'});saveHistory();
   try{const reply=await askGrok(null,true);
     if(/^\s*\[QUIET\]\s*$/i.test(reply)||!clean(reply)&&!showNums(reply).length){const d=document.createElement('div');handleReply(d,reply);const m=history[history.length-1];if(m&&m.who==='them'){m.hide=true;saveHistory()}}
@@ -1242,7 +1258,7 @@ $('playAdd').onclick=()=>{const n=$('playName').value.trim();if(!n)return;if(!pl
 $('playName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('playAdd').click()}});
 let prArmed=false;$('playReset').onclick=()=>{if(!prArmed){prArmed=true;$('playReset').textContent='Tap again: everything except No becomes her call';setTimeout(()=>{prArmed=false;$('playReset').textContent='Let her decide everything'},3500);return}
   prArmed=false;$('playReset').textContent='Let her decide everything';Object.keys(play).forEach(k=>{if(play[k]!=='n')delete play[k]});savePlay();renderPlay();toast('Everything is her call now, except your Nos')};
-function showTab(t){$('paneT').hidden=t!=='T';$('paneP').hidden=t!=='P';$('tabT').classList.toggle('on',t==='T');$('tabP').classList.toggle('on',t==='P');if(t==='P'){renderPlay();intUi();trkUi();try{crsUi()}catch(e){}}}
+function showTab(t){if(t==='P')try{spUi();spSync()}catch(e){}$('paneT').hidden=t!=='T';$('paneP').hidden=t!=='P';$('tabT').classList.toggle('on',t==='T');$('tabP').classList.toggle('on',t==='P');if(t==='P'){renderPlay();intUi();trkUi();try{crsUi()}catch(e){}}}
 $('tabT').onclick=()=>showTab('T');$('tabP').onclick=()=>showTab('P');
 function showSub(k){document.querySelectorAll('#pSub [data-sub]').forEach(c=>c.classList.toggle('y',c.dataset.sub===k));document.querySelectorAll('#paneP [data-pane]').forEach(d=>d.hidden=d.dataset.pane!==k);store.set('pSub',k);
   /* 29 Dec: same height for every pane, start each at the top, and show the limits box from its first line */
@@ -1692,7 +1708,9 @@ async function dvStart(a){if(sitLevel()!=='private')return 'Not started: he isn\
   drThread(d.id);act('tool','Drive started: '+P.mins+' min, '+(found?'from level '+found:'finding his level'));setTimeout(dvTick,300);
   if(!found)return 'Started: '+P.mins+' minutes. FIRST you two find his comfortable level: the driver has it at 1 and creeps up; he taps H or L (or turns the dial) and \u{1F44D} when it feels right, a minute or two. Tell him that in one short line, in charge, as your inspection of him. The climbs start by themselves from the level he settles on.';
   return 'Started: '+P.mins+' minutes, '+P.C.length+' climbs from his level '+found+' to about '+P.hi+' if he copes (a rough guide, you go by him). The driver moves the levels, patterns and surprises for you from now on, and it is all YOU as far as he knows. You\u2019ll be told when each break starts: that is your time to talk. The fantasy for this whole session: '+d.kink+'. Two sentences to him now: what he is to you tonight, then his order: '+dvOrder()+' Don\u2019t tell him the plan. '+DV_RULE}
-function dvEnd(why,quiet){const d=dv();if(!d)return;dvSave(null);estimSend({action:'stop',src:'drv'});store.set('coyLast',0);   /* whatever ended it, nothing keeps playing on its own */
+function dvEnd(why,quiet){const d=dv();if(!d)return;dvSave(null);estimSend({action:'stop',src:'drv'});
+  if(dvBusy){const again=()=>dvBusy?setTimeout(again,250):!dv()&&estimSend({action:'stop',src:'drv'});setTimeout(again,250)}   /* a level change already on its way must not land after the stop */
+  store.set('coyLast',0);   /* whatever ended it, nothing keeps playing on its own */
   try{dvLock&&dvLock.release()}catch(e){}dvLock=null;act('tool','Drive ended: '+why);if(!quiet){history.push({who:'me',hide:true,text:'[The app: the drive has ended ('+why+').]',at:Date.now()});saveHistory()}lvPaint()}
 /* THE STORY (30 Dec, 9:20pm, he agreed it): one kink per session, carried from break to break and turned up each time. In every break SHE
    makes him tell her something, then uses HIS answer. So it is about him, and nothing in it needs anything but the Coyote, his clip (or his
@@ -1767,7 +1785,7 @@ async function dvBreath(d,now){const x=dvHear();if(!x)return false;d.nr=x.avg>=5
 /* his breathing changed how wild it may be: tell the helper, at most every 10 s */
 function dvDrift(d,now){return !!dvCur(d)&&estimRoute()==='dglab'&&now-(d.vyAt||0)>10000&&Math.abs((+estimSt['v'+d.main]||0)-dvVary(d))>=0.2}
 /* the first minute or two (he, 3:20pm): starts at 1, he presses up or down until it is right. That level is what the climbs start from. */
-async function dvFound(d,now){const lv=Math.max(1,dvCur(d)),P=dvPlan(d.mins,coyTop()[d.main],lv);d.C=P.C;d.hi=P.hi;d.comf=lv;d.i=0;d.ph='climb';d.phAt=now;d.off=0;d.hold=now+20000;store.set('coyComf',{a:0,b:0,[d.main]:lv,at:now});store.set('coyRaise',now);
+async function dvFound(d,now){if(d.scr){spFound(d,now);return}const lv=Math.max(1,dvCur(d)),P=dvPlan(d.mins,coyTop()[d.main],lv);d.C=P.C;d.hi=P.hi;d.comf=lv;d.i=0;d.ph='climb';d.phAt=now;d.off=0;d.hold=now+20000;store.set('coyComf',{a:0,b:0,[d.main]:lv,at:now});store.set('coyRaise',now);
   d.trNext=now+dvDwell(d);d.surNext=now+dvR(120,260)*1000;dvNote(d,'comfortable level found: '+lv);const id=d.id;dvTurn('[The app: his comfortable level right now is '+lv+'. The climbs start from there and his maximum will creep up as he goes numb. The fantasy for this whole session: '+d.kink+'. '+dvClip()+' Two sentences: you have taken over and what he is to you now, then his order for the climb: '+dvOrder()+' No question. '+DV_RULE+']',()=>{const e=dv();return e&&e.id===id&&e.ph==='climb'})}
 async function dvFind(d,now){const cur=dvCur(d);if(!cur){await dvSet(d,1,{track:d.tr||dvTrack(d)});d.fAt=now;return}
   const said=history.filter(m=>m.who==='me'&&!m.hide&&(+m.at||0)>d.fMsg&&!/toy driver has already/.test(m.text));if(said.length){d.fMsg=+said[said.length-1].at;const t=said[said.length-1].text.replace(/[\u2018\u2019]/g,"'").toLowerCase();
@@ -1779,10 +1797,10 @@ async function dvClimb(d,now){d.i++;d.ph='climb';d.phAt=now;d.edge=null;d.told=0
 /* his own hand on the dial beats the plan: follow him down (or up); at 0 everything waits until he says go on. Two looks in a row,
    because the phone's answer to an earlier step can arrive late. Returns true when it has dealt with it. */
 async function dvHand(d,now){const C=d.main.toUpperCase();if(estimRoute()!=='dglab'||!lvD||!lvD.connected||!lvD.appOk||Date.now()-lvAt>6000||now<d.busy){d.dial=null;return false}
-  const x=lvChan(lvD,C),ask=+((lvD[C]||{}).strength)||0;if(!x.ok||x.v===ask||ask!==dvCur(d)){d.dial=null;return false}
-  if(!d.dial||d.dial.v!==x.v){d.dial={v:x.v,at:lvAt};return false}if(d.dial.at===lvAt)return false;d.dial=null;d.sur=null;
+  const x=lvChan(lvD,C),ask=+((lvD[C]||{}).strength)||0;if(!x.ok||x.v===ask||(ask!==dvCur(d)&&!(x.v===0&&ask>=2))){d.dial=null;return false}
+  if(!d.dial||d.dial.v!==x.v){d.dial={v:x.v,at:lvAt};return true}if(d.dial.at===lvAt)return true;d.dial=null;d.sur=null;
   estimSt[d.main]=x.v;   /* from here on, his number is the number */
-  if(!x.v){d.pause=true;await runTool('estim',{action:'set',_drv:1,a:0,b:0,ramp:0});store.set('coyHw',null);dvNote(d,'he turned the dial to 0 himself');const id=d.id;dvTurn('[The app: {{N}} turned the Coyote down to 0 himself, by hand. Everything waits. In one short line find out if he is all right and wants to go on. If he does, drive climb carries on from low. If he is done, drive end.]',()=>{const e=dv();return e&&e.id===id&&e.pause});return true}
+  if(!x.v){d.pause=true;await runTool('estim',{action:'set',_drv:1,a:0,b:0,ramp:0});store.set('coyHw',null);dvNote(d,'he turned the dial to 0 himself');if(d.scr){spHold('dial');return true}const id=d.id;dvTurn('[The app: {{N}} turned the Coyote down to 0 himself, by hand. Everything waits. In one short line find out if he is all right and wants to go on. If he does, drive climb carries on from low. If he is done, drive end.]',()=>{const e=dv();return e&&e.id===id&&e.pause});return true}
   if(x.v<ask){const h=coyHw();h[d.main]=x.v;h.care=now;h.at=now;store.set('coyHw',h)}
   if(d.ph==='find'){d.touch=1;d.fAt=now;coyHwUp({a:0,b:0,[d.main]:x.v});await dvSet(d,x.v);return true}
   d.off=x.v-(d.ph==='climb'?dvLevel(d,now):d.C[d.i].r);d.hold=now+45000;dvNote(d,'he turned the dial '+(x.v<ask?'down':'up')+' to '+x.v+' himself');await dvSet(d,x.v);return true}
@@ -1793,6 +1811,7 @@ async function dvTick(){const d=dv();if(!d||dvBusy)return;dvBusy=true;try{const 
     if(D&&D.back&&!halted()&&d.ph!=='tea'&&history.some(m=>m.who==='me'&&!m.hide&&(+m.at||0)>D.back))await runTool('estim',{action:'resume',_drv:1});dvSave(d);return}
   d.frz=0;if(gap>20000)dvShift(d,gap-3000);const c=d.C[d.i];if(d.ph!=='tea'&&await dvHand(d,now)){dvSave(d);return}
   if(d.ph==='find')await dvFind(d,now);
+  else if(d.scr)await spDrive(d,now,gap);
   else if(d.ph==='tea'){const el=now-d.phAt,full=c.tea*60000;if(el>full-60000&&!d.told){d.told=now;const id=d.id;dvTurn(dvBreakMsg(d,true),()=>{const e=dv();return e&&e.id===id&&e.ph==='tea'})}
     if(el>full&&d.told){const said=history.filter(m=>m.who==='me'&&!m.hide&&(+m.at||0)>d.told);if(said.length){const t=said.map(m=>m.text).join(' ').toLowerCase(),hard=/\b(hard|rock|stiff|erect)\b/.test(t)&&!/\b(not|isn'?t|never|half) (very |really |that )?hard\b|\bsoft\b|\bflaccid\b/.test(t),n=d.C[d.i+1];
         n.f=dvC(Math.round(d.hi*(hard?0.35:0.15)),1,n.p);const H={a:0,b:0,at:now};if(hard)H[d.main]=n.f;store.set('coyHw',hard?H:null);dvNote(d,hard?'back from tea, hard':'back from tea, soft or no word: starting low');await dvClimb(d,now)}
@@ -1830,7 +1849,7 @@ async function dvKey(k){for(let i=0;dvBusy&&i<20;i++)await new Promise(r=>setTim
   else if(k==='good'||k==='like'){d.hold=now+60000;dvNote(d,'he likes it here: '+(d.tr||''))}
   else if(k==='rest'){if(d.C[d.i].tea||d.i<d.C.length-1)await dvRest(d,now);else return false}else return false;dvSave(d);return true}finally{dvBusy=false}}
 function dvClose(){const d=dv();if(d&&d.ph==='climb'){d.hold=Date.now()+90000;d.sur=null;dvNote(d,'he said he is close: holding');dvSave(d)}}
-async function dvTool(a){const k=a.action;if(k==='start'){if(dv())return 'Already driving. Use extend for more time, or end first.';return await dvStart(a)}
+async function dvTool(a){const k=a.action;if(spOn())return 'Nothing ran: a written session is on. Use the script tool.';if(k==='start'){if(dv())return 'Already driving. Use extend for more time, or end first.';return await dvStart(a)}
   for(let i=0;dvBusy&&i<24;i++)await new Promise(r=>setTimeout(r,250));const d=dv();if(!d)return 'Nothing ran: no drive is on. Start one with minutes.';const now=Date.now();dvBusy=true;try{
   if(k==='promise'){if(!DV_DO.includes(a.do))return 'Nothing saved: do must be spank, zap, jump, plunge or pattern.';if(a.track&&!DG_TRACKS.includes(a.track))delete a.track;if(d.pr.length>=3)return 'Not added: you already have 3 promises waiting. Keep those first.';d.pr.push({do:a.do,count:a.count,track:a.track,when:a.when==='top'?'top':'start',text:String(a.text||'').slice(0,160),by:'her',go:d.ph==='climb'?1:0});dvSave(d);return 'It WILL happen: '+(a.count?Math.min(20,+a.count)+' ':'')+a.do+' at the '+(a.when==='top'?'top':'start')+' of '+(d.ph==='climb'?'this':'the next')+' climb, as hard as his top and the rules allow.'}
   if(k==='rest'){if(d.ph!=='climb')return 'He is already in a break.';if(d.i>=d.C.length-1)return 'This is the last climb; use end or extend.';await dvRest(d,now);dvSave(d);return 'Break started.'}
@@ -1844,7 +1863,7 @@ async function dvTool(a){const k=a.action;if(k==='start'){if(dv())return 'Alread
   if(k==='end'){await runTool('estim',{action:'stop',_drv:1});dvEnd('you ended it',true);return 'Ended: the Coyote is at 0.'}
   return 'Nothing ran: unknown action.'}finally{dvBusy=false}}
 /* the plan as she sees it, in every message */
-function driveText(){const d=dv();if(!d){return sitLevel()==='private'&&!coyReady().some(x=>x.ok===false)?'\nTO PLAY HIM PROPERLY: find out how long you\u2019ve got him for (say it like you own him), then use drive start with the minutes. Your driver then runs the climbs, breaks and surprises on time.':''}
+function driveText(){if(spOn())return spText();const d=dv();if(!d){return sitLevel()==='private'&&!coyReady().some(x=>x.ok===false)?'\nTO PLAY HIM PROPERLY: find out how long you\u2019ve got him for (say it like you own him), then use drive start with the minutes. Your driver then runs the climbs, breaks and surprises on time.':''}
   const c=d.C[d.i],now=Date.now(),mn=ms=>{const m=Math.max(0,ms/60000);return m<1.5?'about a minute':'about '+Math.round(m)+' minutes'},th=d.th[d.i],br=d.C.length-1;
   return '\n\nTHE SHARED PLAN (you, your Director and the toy driver all work from this one plan; to him it is all YOU, one woman). '+(d.kink?'The fantasy all session: '+d.kink+'. ':'')+(d.theme?'In your words: '+d.theme+' ':'')
   +'\nRIGHT NOW: '+(d.ph==='find'&&!halted()&&!d.pause?'finding his comfortable level, now at '+dvCur(d)+': he taps H, L and \u{1F44D} when it is right, then the climbs start by themselves (or use drive climb when he says it is good).':halted()?'stopped by him; the plan waits.':d.pause?'paused by you.':d.ph==='climb'?'CLIMB '+(d.i+1)+' of '+d.C.length+', at level '+dvCur(d)+', going to '+c.p+(d.i<br?', '+mn(c.m*60000-(now-d.phAt))+' to the next break':', the last one')+'. Say little: one short line at most, let the Coyote do the work.':d.ph==='rest'?'BREAK '+(d.i+1)+' of '+br+': '+(dvSaid(d)?'HE HAS ANSWERED YOU. Use his own words: '+dvArc(d)[1]+'.'+(th&&th.idea?' Your cue: '+th.idea:'')+' Then tell him what is coming: '+dvNext(d)+' End with his order for the climb: '+dvOrder()+' Three to five sentences, filthy and plain, no question unless you are haggling, no tools. ':'you are waiting for his answer: '+dvArc(d)[0]+'. ')+DV_RULE+' It climbs again in '+mn(DV_REST-(now-d.phAt))+'. The low level in the breaks, so he can talk, was agreed with him today and replaces the rest levels in his notes.':d.ph==='tea'?'MORNING TEA: Coyote off. He checks his skin and adds gel. It only starts again after he answers you.':'the last climb is done and he is waiting on a low level: finish him, deny him or extend.')
@@ -2528,7 +2547,7 @@ function sitText(){const z=sit(),now=Date.now(),opts=(z.priv?MODES_PRIV:MODES_LO
   let t=coyLink()+'\n\nSITUATION BOARD (set by {{N}}\u2019s button; this is the truth, don\u2019t guess):\n- Privacy: '+(z.priv?'PRIVATE since '+hm(z.privAt)+' (he tapped Private; it switches back by itself at '+hm(z.privUntil)+' unless he renews it). He\u2019s alone: you can go hard.':(z.beside?'BESIDE SOMEONE until '+hm(z.besideUntil)+': someone is right next to him. Nothing that could be seen or heard, no toys, keep messages short and innocent-looking on a glance; flirt in his head only.':'DISCREET (not alone; he could be at home with family, out, or in the car). Discreet play is ON: secret teasing, whispered orders on his phone, small dares nobody else would notice, things under his clothes. Be sly and wicked, not shy. Toys: '+(toyWin()?'HE SAID YES: discreet toys are open until '+hm(z.okUntil)+' at their quiet levels.':'locked until he says yes: use ask_toys to ask (he gets Yes / Not now buttons). Never assume a yes.')));
   t+='\n- Your mode: '+(z.mode?z.mode.toUpperCase()+' (since '+hm(z.modeAt)+(z.modeUntil?', until '+hm(z.modeUntil):'')+'). Stay in this one mode: every reply should feel like it. Change only if the situation changes, he asks for something different, or it runs out.':'none set. Pick one now with set_mode and say nothing about it.');
   t+='\n- Modes for this situation: '+opts+'.';return t}
-async function sitTurn(text){history.push({who:'me',hide:true,text});saveHistory();if(busy||!apiKey)return;busy=true;
+async function sitTurn(text){history.push({who:'me',hide:true,text});saveHistory();if(busy||!apiKey||spRuns())return;busy=true;
   try{const reply=await askGrok(null,true);const t=bubble('typing\u2026','them typing');handleReply(t,reply)}catch(e){}busy=false}
 /* 15 Dec: the button tells the helper at once (the normal sync waits until she has finished replying), even if the app is closed straight after */
 async function sitTell(){if(!syncOn())return;
@@ -3364,6 +3383,8 @@ async function runTool(name,a){
     addTimer(sec,a.label);later=later.slice(-20);saveLater();startLater();return 'Timer set: '+(sec>=60?fmtMins(sec/60):sec+' seconds')+(a.label?' ("'+String(a.label).slice(0,60)+'")':'')+'. He sees it counting down; you\u2019ll be told when it ends.'}
   if(name==='cancel_photo_check'){if(!check)return 'There was no photo check to cancel.';clearCheck();return 'Photo check cancelled.'}
   if(name==='coyote_setup'){const st={a:String(a.a||'').slice(0,80)||'nothing',b:String(a.b||'').slice(0,80)||'nothing',at:Date.now()};store.set('coySetup',st);store.set('coyHw',null);store.set('coyComf',null);store.set('coyPk',null);logToy('Coyote setup: A = '+st.a+', B = '+st.b);return 'Recorded for this session: A = '+st.a+', B = '+st.b+'. Start at level 1.'}
+  if(name==='script')return await spTool(a);
+  if(name==='estim'&&!a._drv&&spOn()){if(a.action==='stop'||a.action==='pause'){await estimSend({action:'stop'});return 'Everything is at 0. The written session waits.'}return 'Nothing ran: a written session is on hold and the app keeps the Coyote at 0. Use the script tool (carry_on) when he is ready.'}
   if(name==='estim'){const DRV=!!a._drv;if(DRV){a=Object.assign({},a);delete a._drv}else if(dv()){const D=dv();if(a.action==='stop')dvEnd('you stopped the Coyote',true);else if(a.action==='pause'||a.action==='resume'){D.pause=a.action==='pause';dvSave(D)}else if(a.action==='set'&&a[D.main]!=null&&D.ph==='climb'){D.off=dvC(Math.round(+a[D.main]||0)-dvLevel(D,Date.now()),-30,8);D.hold=Date.now()+60000;D.sur=null;dvNote(D,'you took over');dvSave(D)}else if(a.action==='spank'){D.busy=Date.now()+(Math.min(30,+a.count||5)*(+a.gap||2)+2)*1000;dvSave(D)}}
    if(locked)return 'Nothing ran: VOIDLOCK is active.';if(!store.get('estimOn',false))return 'Nothing ran: {{N}} hasn\u2019t switched on Coyote control in his settings.';
     const LV=sitLevel();
@@ -3678,7 +3699,7 @@ function handleReply(t,reply){
   runToyTags(reply);
   scheduleTags(reply);
   saveNotes(reply);
-  if(!quiet)speak(reply);
+  if(!quiet)speak(reply,spOn());
 }
 /* messages sent while she is still answering wait here, then she answers them straight after */
 let sendQ=[],draining=false;
@@ -3694,6 +3715,8 @@ async function send(){
   if(/^\s*voidlock\s*[.!]*\s*$/i.test(v)){$('void').click()}
   else if(saidStop(v,/^\s*🎙️/.test(v))){const r=await stopNow(/^\s*🎙️/.test(v)?'spoken':'typed');if(r.live){history.push({who:'me',hide:true,text:stopMsg(r),at:Date.now()});saveHistory()}}
   else if(halted()&&saidGo(v)){const r=await carryOn();history.push({who:'me',hide:true,text:'[The app: '+r+' Tell him in a few words.]',at:Date.now()});saveHistory()}
+  if(spOn()&&!halted()){const q=SP();if(q.st==='halt'||(q.st==='hold'&&saidGo(v)&&!/\b(but|plug|clamps?|skip|clip|without)\b/i.test(v))){history.push({who:'me',text:v,at:Date.now()});saveHistory();bubble(v,'me');if(q.st==='hold')spTap({});return}
+    if(!saidStop(v,/^\s*🎙️/.test(v))&&!/^\s*voidlock\s*[.!]*\s*$/i.test(v)&&await spHear(v))return}
   if(!apiKey){$('input').value=v;toast('Add your Grok key in ☰ first');$('sheet').hidden=false;return}
   if(busy||draining){sendQ.push({who:'me',text:v,at:Date.now()});bubble(v,'me');$('input').value='';autosize();drainQ();return}
   busy=true; history.push({who:'me',text:v,at:Date.now()}); saveHistory(); bubble(v,'me'); $('input').value=''; autosize();
@@ -3859,7 +3882,7 @@ function bkBadge(){const el=$('sessBadge');if(!el)return;const b=bkActive(),now=
   const T=bkTable(b),p=bkPhase(b,now);el.textContent='◷ '+(T.length?'part '+(p+1)+' of '+T.length+' · ':'')+fmtMins(Math.max(0,Math.ceil((b.end-now)/60000)))+' left'}
 /* while the app is open: she speaks first when the session starts, when the clock moves a phase, and at the end */
 let bkNudging=false;
-async function bkTick(){bkBadge();const b=bkActive();if(!b||!apiKey||busy||bkNudging||document.visibilityState!=='visible'||store.get('train',false))return;
+async function bkTick(){bkBadge();if(spOn())return;const b=bkActive();if(!b||!apiKey||busy||bkNudging||document.visibilityState!=='visible'||store.get('train',false))return;
   const fl=$('faceLock');if(fl&&!fl.hidden)return;const now=Date.now();
   if(b.status==='booked'&&!b.plan&&!b.planning&&(b.planTries||0)<3){bkPlan();return}
   if(now<b.start)return;let key='',why='';
@@ -3892,7 +3915,7 @@ document.addEventListener('pointerdown',vUnlock,{capture:true});
 function setSpeaking(on){$('voiceBtn').classList.toggle('speaking',!!on)}
 function stopVoice(){vSeq++;try{vAudio.pause()}catch(e){}try{if(hasPhoneVoice)speechSynthesis.cancel()}catch(e){}setSpeaking(false)}
 vAudio.onended=vAudio.onerror=()=>setSpeaking(false);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!spRuns())stopVoice()});
 /* only the words: no tags, emojis, markdown or her "(because of ...)" footnote */
 function speakable(t,keep){const hold=[];if(keep)t=String(t).replace(SP_RE,m=>'\u0001'+(hold.push(m.toLowerCase())-1)+'\u0002');return speakable0(t).replace(/\u0001(\d+)\u0002/g,(_,i)=>hold[+i]||'').replace(/\s{2,}/g,' ').trim()}
 function speakable0(t){return clean(t).replace(/\((?:because of|Grok)[^)]*\)\s*$/i,'').replace(/\[[^\]]*\]/g,'')
@@ -3944,7 +3967,7 @@ async function loadGrokVoices(){if(voicesAsked||!apiKey)return;voicesAsked=true;
 if(hasPhoneVoice)speechSynthesis.onvoiceschanged=fillVoices;
 function showVoice(){const b=$('voiceBtn');b.textContent=voice.on?'🔊':'🔇';b.classList.toggle('on',voice.on);b.setAttribute('aria-pressed',voice.on?'true':'false');
   $('vOn').checked=voice.on;$('vSpeed').value=voice.speed;$('vSpeedL').textContent=(+voice.speed).toFixed(2).replace(/0$/,'')+'×';$('vAuto').checked=voice.auto}
-$('voiceBtn').onclick=()=>{if(b_speaking()){stopVoice();return}voice.on=!voice.on;saveVoice();if(!voice.on)stopVoice();
+$('voiceBtn').onclick=()=>{if(b_speaking()){if(spRuns()){spHold('tap');return}stopVoice();return}voice.on=!voice.on;saveVoice();if(!voice.on)stopVoice();
   toast(voice.on?'Her voice is on. Headphones if anyone’s near.':'Her voice is off')};
 function b_speaking(){return $('voiceBtn').classList.contains('speaking')}
 $('vOn').onchange=e=>{voice.on=e.target.checked;saveVoice();if(!voice.on)stopVoice()};
@@ -4178,7 +4201,7 @@ let bmTry=0;setInterval(()=>{if(!bm.on||recOn||transcribing||document.visibility
 document.addEventListener('visibilitychange',()=>{if(!bm.on)return;
   if(document.visibilityState==='visible'){bm.wantResume=true;bmResume();if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>bm.lock=l).catch(()=>{})}});
 /* about once a minute Vesper gets the reading without he typing; skipped while she's busy, he's just written, or the app is in the background */
-async function bmReport(){if(dv()&&!halted())return;   /* the driver listens for free; she is told once per climb when it matters (dvEdge) */
+async function bmReport(){if(spOn()||dv()&&!halted())return;   /* the driver listens for free; she is told once per climb when it matters (dvEdge) */
   if(!bm.on||bm.paused||bm.calUntil>Date.now()||!apiKey||busy||document.visibilityState!=='visible')return;
   const now=Date.now();if(now-bm.lastRep<BM_REPORT_MS)return;
   const lastMe=[...history].reverse().find(m=>m.who==='me'&&!m.hide);if(lastMe&&lastMe.at&&now-lastMe.at<30000)return;
@@ -4191,12 +4214,252 @@ async function bmReport(){if(dv()&&!halted())return;   /* the driver listens for
 $('breathBar').onclick=()=>$('breathBadge').click();
 $('breathBadge').onclick=()=>{bm.debug=!bm.debug;bmBadge();toast(bm.debug?'Showing the raw mic numbers (tap again to hide)':'Normal view')};
 const COY_SAY={H:'H',L:'L',good:'\u{1F44C} This is good',like:'\u{1F44D} I like this pattern',dislike:'\u{1F44E} Not this pattern',change:'Change the pattern',rest:'Rest, please',hard:'Hard. Pads are on.',soft:'Soft. Pads are on.'};
-async function coyTap(k){if((k==='good'||k==='like')&&!coyComf()&&(estimSt.a||estimSt.b))store.set('coyComf',{a:+estimSt.a||0,b:+estimSt.b||0,at:Date.now()});let t=COY_SAY[k];const nw=coyNowTxt();if(!['L','hard','soft'].includes(k))coyFb(k);if(nw)t+=' ('+nw+')';const D0=dv(),was=D0?dvCur(D0):0,byDv=!!(D0&&await dvKey(k));if(byDv||(!dv()&&['H','L','rest'].includes(k)&&await drvKey(k)))t+=' (the toy driver has already done it)';
+async function coyTap(k){if(k==='rest'&&spRuns()){spHold('tap');return}if((k==='good'||k==='like')&&!coyComf()&&(estimSt.a||estimSt.b))store.set('coyComf',{a:+estimSt.a||0,b:+estimSt.b||0,at:Date.now()});let t=COY_SAY[k];const nw=coyNowTxt();if(!['L','hard','soft'].includes(k))coyFb(k);if(nw)t+=' ('+nw+')';const D0=dv(),was=D0?dvCur(D0):0,byDv=!!(D0&&await dvKey(k));if(byDv||(!dv()&&['H','L','rest'].includes(k)&&await drvKey(k)))t+=' (the toy driver has already done it)';
   /* during a drive a tap costs nothing: the driver has acted, so it only goes into the chat and she reads it next time she speaks.
      If he wanted it lower and the level did not come down, she is told straight away as before. */
   const lv=byDv?dvCur(D0):0;if(byDv&&!(['L','dislike'].includes(k)&&lv>=was)){coyTooMuch(t);history.push({who:'me',text:t,at:Date.now()});saveHistory();bubble(t,'me');toast(k==='rest'?'Break':k==='good'||k==='like'?'Noted, level '+lv:k==='change'?'New pattern, level '+lv:lv===was?'Still level '+lv:'Level '+lv);return}
   const inp=$('input'),sv=inp.value;inp.value=t;send();inp.value=sv;autosize()}
 document.querySelectorAll('#coyChips [data-cf]').forEach(b=>b.onclick=()=>coyTap(b.dataset.cf));
+/* THE SCRIPT PLAYER (31 Dec): a written session performed word for word in her voice, pauses to the second, cues driving the Coyote
+   through the normal driver and every normal rule. No AI replies while it runs. "Hold on" hands over to the live Vesper, who sorts things
+   out and carries on; STOP beats everything. The scripts themselves are private: they live in the helper's storage, never in this code. */
+var spLoopOn=false,spLines=[],spAud=new Map(),spSaid=[],spFading=false,spBrg=false,spMeta=null,spTest=null;
+const SP=()=>store.get('sp',null),spSave=s=>store.set('sp',s);
+function spOn(){const s=SP();return !!(s&&['find','run','hold','halt'].includes(s.st))}
+function spRuns(){const s=SP();return !!(s&&(s.st==='run'||s.st==='find'))}
+const SP_CUE=/^\[(LOW|CLIMB|HOLD|DROP|NEW PATTERN|SPANKS?\s*x?\s*(\d+))\]$/i;
+/* the written script, turned into a list of things to do in order */
+function spParse(tx){const L=String(tx||'').replace(/\r/g,'').split('\n'),out=[];let sec=null,ask=null;
+  const secs=s=>+s||0;
+  for(let raw of L){let t=raw.trim();if(!t||/^-{3,}$/.test(t))continue;
+    let m=t.match(/^##\s*(\d+):(\d+)\s*[\u2013-]\s*(\d+):(\d+)\s*(?:\u2014|-)?\s*(.*)$/);
+    if(m){sec={k:'sec',from:+m[1]+ +m[2]/60,to:+m[3]+ +m[4]/60,name:m[5].replace(/\s*\(\d+ min[^)]*\)\s*$/i,''),clip:/^clip\b/i.test(m[5])};out.push(sec);ask=null;
+      if(sec.clip){sec.c={k:'clip',mins:sec.to-sec.from,end:sec.to,lines:[]};out.push(sec.c)}continue}
+    if(/^#/.test(t))continue;
+    m=t.match(SP_CUE);if(m){if(sec&&sec.clip)continue;out.push({k:'cue',c:/^spank/i.test(m[1])?'SPANKS':m[1].toUpperCase(),n:+m[2]||0,first:out[out.length-1]===sec});ask=null;continue}
+    m=t.match(/^\(pause\s+(\d+(?:\.\d+)?)\)$/i);if(m){out.push({k:'wait',s:secs(m[1])});ask=null;continue}
+    m=t.match(/^\*{0,2}IF HE (ANSWERS|STAYS QUIET):?\*{0,2}\s*(.*)$/i);
+    if(m){if(!ask){const p=out[out.length-1];ask=p&&p.k==='wait'?out.pop():{s:15};ask={k:'ask',s:Math.max(8,ask.s),yes:'',no:''};out.push(ask)}ask[/^A/i.test(m[1])?'yes':'no']=m[2].trim();continue}
+    const f={};let g;while(g=t.match(/^\{([^}]*)\}\s*/)){t=t.slice(g[0].length);const x=g[1].trim().toLowerCase();if(x==='clamps on'||x==='clamps off')f.mark=x;else if(/^at \d+/.test(x))f.at=+x.slice(3).replace('%','');else f[x.replace(/\s+/g,'')]=1}
+    ask=null;if(!t){if(f.mark)out.push({k:'mark',m:f.mark});continue}
+    if(sec&&sec.clip){sec.c.lines.push({at:f.at||75,t,f});continue}
+    if(f.mark)out.push({k:'mark',m:f.mark});out.push({k:'say',t,f})}
+  return out}
+const spSkip=(f,s)=>{f=f||{};const cl=!!(s.clOn&&!s.clOff);return !!((f.plug&&!s.plug)||(f.noplug&&s.plug)||(f.clamps&&!cl)||(f.noclamps&&cl))};
+/* her voice: each line is fetched a little ahead, so the pauses come out right */
+function spFetch(tx){if(!spAud.has(tx)){const p=(async()=>{for(let i=0;;i++){try{return URL.createObjectURL(await xaiSpeech(tx))}catch(e){if(i>=2){spAud.delete(tx);throw e}await new Promise(r=>setTimeout(r,1500*(i+1)))}}})();p.catch(()=>{});spAud.set(tx,p)}return spAud.get(tx)}
+function spDropAudio(){spAud.forEach(p=>p.then(u=>URL.revokeObjectURL(u)).catch(()=>{}));spAud.clear()}
+const spPhone=()=>String(voice.id).startsWith('phone:')||!apiKey;
+function spAhead(i,s){if(spPhone())return;let n=0;for(let j=i;j<spLines.length&&n<4&&j<i+14;j++){const x=spLines[j];if(x.k==='say'&&!spSkip(x.f,s)){spFetch(speakable(x.t,true));n++}else if(x.k==='ask'){[x.yes,x.no].forEach(t=>t&&spFetch(speakable(t,true)));n++}else if(x.k==='clip'){x.lines.forEach(l=>spFetch(speakable(l.t,true)));n++}}}
+/* says one line; 'ok' when it's finished, 'cut' if anything stopped it, 'mute' if the phone wants a tap first */
+async function spVoice(raw){const tx=speakable(raw),tv=speakable(raw,true);if(!tx)return 'ok';stopVoice();const my=vSeq;setSpeaking(true);let url='';
+  if(!spPhone()){try{url=await spFetch(tv)}catch(e){act('error','Script: her voice didn\u2019t load ('+(e&&e.msg||'error')+')')}if(my!==vSeq)return 'cut'}
+  if(!url){if(!hasPhoneVoice){setSpeaking(false);note(tx);await new Promise(r=>setTimeout(r,2000+tx.length*60));return my===vSeq?'ok':'cut'}
+    return await new Promise(res=>{const u=new SpeechSynthesisUtterance(tx),v=pickPhoneVoice();if(v){u.voice=v;u.lang=v.lang}u.rate=voice.speed||1;const c=setInterval(()=>{if(my!==vSeq){clearInterval(c);res('cut')}},150);u.onend=u.onerror=()=>{clearInterval(c);if(my===vSeq){setSpeaking(false);res('ok')}else res('cut')};speechSynthesis.speak(u)})}
+  vAudio.muted=false;vAudio.src=url;vAudio.playbackRate=voice.speed||1;
+  try{await vAudio.play()}catch(e){if(my!==vSeq)return 'cut';setSpeaking(false);return 'mute'}
+  return await new Promise(res=>{let idle=0;const c=setInterval(()=>{const fin=x=>{clearInterval(c);res(x)};if(my!==vSeq)return fin('cut');if(vAudio.ended||vAudio.error){setSpeaking(false);return fin('ok')}
+    if(vAudio.paused){if(++idle%20===0)vAudio.play().catch(()=>{})}else idle=0},120)})}
+/* ===== the Coyote: the script's cues set where the driver is heading; the driver keeps every rule it always had ===== */
+async function spLock(fn){for(let i=0;dvBusy&&i<40;i++)await new Promise(r=>setTimeout(r,200));dvBusy=true;try{const d=dv();if(!d||!d.scr)return null;const r=await fn(d);if(dv())dvSave(d);return r}catch(e){return null}finally{dvBusy=false}}
+const spMins=(s,now)=>s.t0?((now||Date.now())-s.t0)/60000:0;
+const spPeak=(d,t)=>dvC(Math.round((d.comf||5)+dvC((d.comf||5)/7,0.85,1.3)*dvRise(Math.max(0,t))),1,coyTop()[d.main]);
+const spRest=d=>{const c=d.comf||5,cur=dvCur(d);return Math.max(1,Math.min(cur||c,Math.max(8,c)))};
+function spGoal(d,p,m,x){const now=Date.now(),f=dvCur(d)||1;d.C=[Object.assign({f:Math.min(f,p),p,m:Math.max(0.05,m),r:1,tea:0},x||{})];if(p<f)d.C[0].f=p;d.i=0;d.ph='climb';d.phAt=now;d.sur=null;d.hold=0;d.edge=null}
+async function spCue(it,s){const t=spMins(s);
+  if(it.c==='SPANKS'){const n=dvC(it.n||5,1,20),gap=3;await spLock(async d=>{const c=s.plug&&dvWired('b')&&coyTop().b?'b':d.main,q=coySpk(c,+estimSt[c]||0,coyHw(),coyTop());await runTool('estim',{action:'spank',_drv:1,ch:c,level:q[0],count:n,gap,step:n>1?Math.min(1,(q[1]-q[0])/(n-1)):0});d.busy=Date.now()+n*gap*1000+1500;dvNote(d,n+' spanks')});return n*gap*1000+1200}
+  await spLock(async d=>{const cur=dvCur(d);d.clip=0;
+    if(it.c==='LOW'){d.low=1;d.off=Math.trunc(d.off/2);spGoal(d,Math.min(spPeak(d,0),coyTop()[d.main]),0.1)}
+    else if(it.c==='HOLD'){d.low=0;if(it.first){d.off=Math.trunc(d.off/2);const p=spRest(d);spGoal(d,p,0.05);await dvSet(d,Math.max(1,p+Math.min(0,d.off)),{ramp:4})}else spGoal(d,Math.max(1,cur-d.off),0.05)}
+    else if(it.c==='CLIMB'){d.low=0;const near=/PRICE|FINAL|FINISH/i.test(s.sec||''),top=spPeak(d,t),p=near?Math.max(top,cur-d.off):Math.min(top,cur-d.off+Math.max(2,Math.round(cur*0.2)));spGoal(d,Math.max(1,p),near?1.2:0.7)}
+    else if(it.c==='DROP'){d.low=0;d.off=0;const p=Math.max(1,Math.round((d.comf||4)*0.6));spGoal(d,p,0.05);await dvSet(d,p,{ramp:8})}
+    else if(it.c==='NEW PATTERN')await dvSet(d,cur,{track:dvTrack(d)})});return 0}
+/* one look every 3 seconds, called by dvTick in place of the climbs and breaks */
+async function spDrive(d,now,gap){const s=SP();if(!s||s.st!=='run'){d.phAt+=gap;return}
+  if(bm.on&&!bm.paused&&bm.calUntil<now){const x=bmSummary(8000);if(x){const up=now-(d.raisedAt||0);if(up>3000&&up<30000&&((x.sp||0)>=2||x.avg>=20)){d.raisedAt=0;d.sur=null;const to=Math.max(1,Math.min(dvReal(d),dvCur(d)-Math.max(1,Math.round(dvCur(d)*0.12))));d.off=to-dvLevel(d,now);d.hold=now+30000;dvNote(d,'he gasped, eased back');await dvSet(d,to)}}}
+  if(await dvBreath(d,now))return;if(now<d.busy){d.phAt+=gap;return}
+  if(d.hold&&now<d.hold){d.phAt+=gap;return}
+  if(dvLoud(now)){d.phAt+=gap;d.sur=null;return}   /* hard breathing: the climb waits there */
+  if(d.sur){const q=d.sur;if(now>=q.until){q.k++;if(q.k<q.seq.length){await dvSet(d,q.seq[q.k][0],{ramp:q.seq[q.k][0]>dvCur(d)?3:1});q.until=now+q.seq[q.k][1]}else d.sur=null}if(d.sur)return}
+  let want=dvLevel(d,now)+(d.low?Math.min(3,Math.floor(spMins(s)/7)):0)+d.off;
+  if(d.ease){const x=(now-d.ease.at)/d.ease.ms;if(x>=1)d.ease=null;else want=Math.min(want,Math.max(1,Math.round(want*(d.ease.from+(1-d.ease.from)*x))))}
+  want=dvC(want,1,coyTop()[d.main]);
+  if(now>d.trNext&&dvCur(d))await dvSet(d,dvMay(d,want)?want:dvCur(d),{track:dvTrack(d)});
+  else if(dvDrift(d,now))await dvSet(d,dvCur(d));
+  else if(d.clip&&now>d.surNext&&!d.ease&&!dvGentle()&&dvCur(d)>2){d.surNext=now+dvR(110,330)*1000;const q=dvSurprise(d);dvNote(d,'surprise: '+q.t);if(q.pat)await dvSet(d,want,{track:dvTrack(d)});else d.sur={seq:q.seq,k:-1,until:0}}
+  else if(want!==dvCur(d)&&dvMay(d,want))await dvSet(d,want)}
+/* his level is right: the performance starts */
+function spFound(d,now){const lv=Math.max(1,dvCur(d));d.comf=lv;store.set('coyComf',{a:0,b:0,[d.main]:lv,at:now});store.set('coyRaise',now);spGoal(d,lv,0.05);d.trNext=now+dvDwell(d);d.surNext=now+dvR(200,400)*1000;dvNote(d,'comfortable level found: '+lv);const s=SP();if(s&&s.st==='find'){s.st='run';s.t0=now;spSave(s)}spLoop();spBar()}
+/* ===== the performance ===== */
+const spAway=()=>{const f=$('faceLock');return recOn||transcribing||!!(f&&!f.hidden)};
+/* waits real seconds, and stops counting while he is talking to the mic. false = something interrupted */
+async function spWait(ms,o){o=o||{};let last=Date.now(),lastSave=last;for(;;){const s=SP();if(!s||s.st!=='run'||halted())return false;if((s.el||0)>=ms||(o.till&&o.till()))return true;
+    if(s.inter&&await spInter()===false)return false;
+    await new Promise(r=>setTimeout(r,200));const now=Date.now(),q=SP();if(!q||q.st!=='run'||halted())return false;if(!spAway()||o.clock)q.el=(q.el||0)+(now-last);last=now;spSave(q);if(o.each&&await o.each()===false)return false}}
+/* a line that can't wait for its turn (clamps on too long) */
+async function spInter(){const s=SP();if(!s||!s.inter)return true;const t=s.inter;s.inter='';spSave(s);return (await spVoice(t))!=='cut'}
+async function spSpeak(t){for(let i=0;i<40;i++){while(spAway()){await new Promise(r=>setTimeout(r,300));if(!spRuns())return false}const r=await spVoice(t);const s=SP();if(!s||s.st!=='run'||halted())return false;
+    if(r==='ok'){spSaid.push(speakable(t));spSaid=spSaid.slice(-4);return true}
+    if(r==='mute'){if(!i)toast('Tap the screen once so she can speak');await new Promise(q=>setTimeout(q,1500))}else await new Promise(q=>setTimeout(q,600))}
+  spHold('voice');return false}
+function spNext(n){const s=SP();if(!s)return;s.i+=n||1;s.el=0;s.br='';s.ans='';s.clip=null;spSave(s)}
+async function spClipStart(){try{if(webLive())await webSend('play')}catch(e){}try{if(vPl&&vPl.hold)vHold(false)}catch(e){}}
+async function spClipStop(){try{if(webLive())await webSend('pause')}catch(e){}try{if(vPl&&vPl.started()&&!vPl.hold)vHold(true,'her')}catch(e){}}
+async function spLoop(){if(spLoopOn)return;spLoopOn=true;try{for(;;){let s=SP();if(!s||s.st!=='run'||halted())break;const it=spLines[s.i];spBar();if(!it){await spDone();break}
+    spAhead(s.i,s);if(s.inter&&await spInter()===false)continue;
+    if(it.k==='sec'){s.sec=it.name;s.secT=it.to;spSave(s);spNext()}
+    else if(it.k==='mark'){if(it.m==='clamps on'){s.clOn=Date.now();s.clOff=0}else s.clOff=Date.now();spSave(s);spNext()}
+    else if(it.k==='cue'){spNext();const ms=await spCue(it,s);if(ms){const q=SP();if(q&&q.st==='run'){const w=q.i;const e=Date.now()+ms;while(Date.now()<e){await new Promise(r=>setTimeout(r,200));const z=SP();if(!z||z.st!=='run'||halted()||z.i!==w)break}}}}
+    else if(it.k==='say'){if(spSkip(it.f,s)){let n=1;const nx=spLines[s.i+1];if(nx&&(nx.k==="wait"||nx.k==="ask"))n=2;spNext(n)}else if(await spSpeak(it.t))spNext()}
+    else if(it.k==='wait'){if(await spWait(it.s*1000))spNext()}
+    else if(it.k==='ask'){
+      if(!s.br){s.askAt=Date.now();spSave(s);spBar();let heard=0;const okd=await spWait(it.s*1000,{till:()=>{const q=SP();if(q&&q.ans){heard=heard||Date.now();return Date.now()-heard>1800&&!bm.seg&&!bm.stt}return false}});if(!okd)continue;
+        for(let i=0;i<40&&bm.on&&(bm.seg||bm.stt>0)&&!(SP()||{}).ans;i++)await new Promise(r=>setTimeout(r,200));
+        const q=SP();if(!q||q.st!=='run')continue;q.br=q.ans?'yes':'no';q.askAt=0;q.nAsk=(q.nAsk||0)+1;if(q.ans)q.nAns=(q.nAns||0)+1;spSave(q);spBar()}
+      const b=SP().br;if(!it[b]||await spSpeak(it[b]))spNext()}
+    else if(it.k==='clip'){if(!s.clip){const n=it.mins*60000,ms=dvC(it.end*60000-(Date.now()-s.t0),n*0.5,n*1.35);s.clip={ms,said:0};spSave(s);await spLock(async d=>{const p=spPeak(d,spMins(s)+ms/60000);spGoal(d,Math.max(p,dvCur(d)-d.off),ms*0.75/60000);d.clip=1;d.low=0;d.surNext=Date.now()+dvR(90,200)*1000})}
+      const done=await spWait(1e9,{clock:1,till:()=>{const q=SP();return !!(q&&q.clip&&q.el>=q.clip.ms)},each:async()=>{const q=SP(),l=q.clip&&it.lines[q.clip.said];if(l&&q.el>=q.clip.ms*l.at/100){q.clip.said++;spSave(q);if(!spSkip(l.f,q)&&q.el<q.clip.ms-8000&&!await spSpeak(l.t))return false}return true}});
+      if(done){await spClipStop();spNext()}}
+    else spNext()}}catch(e){act('error','Script player: '+(e&&e.message||e));spHold('fault')}finally{spLoopOn=false;spBar()}}
+async function spDone(){const s=SP();if(!s)return;s.st='done';s.endAt=Date.now();spSave(s);dvEnd('the script finished',true);history.push({who:'me',hide:true,text:'[The app: the written session \u201C'+s.title+'\u201D has just finished ('+Math.round(spMins(s))+' minutes, he answered you '+(s.nAns||0)+' of '+(s.nAsk||0)+' times). You performed it. What it was: '+(s.gist||s.title)+' If he talks to you now you are the same woman, a little warmer. Ask nothing about levels.]',at:Date.now()});saveHistory();
+  act('tool','Script finished: '+s.title);spDropAudio();spLock2(false);spCall('/done',{id:s.sid,ok:true}).catch(()=>{});spBar()}
+function spStopAll(why){const s=SP();if(!s)return;s.st='off';spSave(s);stopVoice();const d=dv();if(d&&d.scr)dvEnd(why,true);spDropAudio();spLock2(false);spBar()}
+let spWl=null;async function spLock2(on){try{if(on&&navigator.wakeLock){spWl=await navigator.wakeLock.request('screen')}else if(spWl){spWl.release();spWl=null}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&spOn())spLock2(true)});
+/* ===== HOLD ON: everything waits, the Coyote is at 0, the live Vesper sorts it out with him ===== */
+async function spHold(how){const s=SP();if(!s||!['run','find'].includes(s.st))return false;s.was=s.st;s.st='hold';s.how=how;s.heldAt=Date.now();s.go=0;spSave(s);stopVoice();spBar();
+  estimSend({action:'stop',src:'drv'});spClipStop();await spLock(async d=>{d.pause=true;d.sur=null;d.busy=0;dvSave(d);await estimSend({action:'stop',src:'drv'})});coyChipsShow();act('tool','Script on hold ('+how+') at '+Math.round(spMins(s))+' min');
+  if(how==='tap')sitTurn('[The app: {{N}} tapped HOLD ON. The script has stopped and the Coyote is at 0. In character, in one short line, find out what he needs. No fuss, no hurry.]');
+  else if(how==='dial')sitTurn('[The app: {{N}} turned the Coyote to 0 himself by hand, so the script is on hold. In one short line, in character, find out if he is all right and wants to go on.]');
+  else if(how==='drop')note('The Coyote dropped out, so the script is waiting. Check Socket Control, then tap Carry on.');
+  else if(how==='drive')note('The Coyote was switched off, so the script is waiting. Tap Carry on when you want it back.');
+  else if(how==='voice'||how==='fault')note('Her voice stopped working, so the script is waiting. Check your internet, then tap Carry on.');
+  return true}
+/* back in: a little before where it stopped, the Coyote easing up from low */
+const SP_BRIDGE=['Good. Now, where was I.','Right. Back where I want you.','There we are. We carry on.'];
+async function spBack(o){o=o||{};const s=SP();if(!s||!['hold','halt'].includes(s.st))return 'No script is waiting.';if(halted())return 'He said STOP: he has to say or tap carry on first.';if(locked)return 'VOIDLOCK is on.';if(sitLevel()!=='private')return 'He isn\u2019t Private any more, so it stays on hold.';if(!spLines.length)await spFile();if(!spLines.length)return 'The script couldn\u2019t be loaded. Try again.';
+  const wasHalt=s.st==='halt';
+  if(coyDrop()&&coyDrop().back){history.push({who:'me',text:'\u25B6 Carry on',at:Date.now()});saveHistory()}
+  if(coyDrop()&&!coyDrop().back)return 'The Coyote is still disconnected. Socket Control needs to be open.';
+  if(o.noplug)s.plug=false;if(o.plug)s.plug=true;
+  let j=s.i;const it=spLines[j]||{};
+  if(o.skip){j++;while(j<spLines.length&&spLines[j].k!=='sec')j++;if(j>=spLines.length)j=s.i;else{s.el=0;s.br='';s.ans='';s.clip=null}}
+  else if((it.k==='wait'&&(s.el||0)<12000)||(it.k==='ask'&&!s.br)){const p=spLines[j-1];if(p&&p.k==='say'&&!spSkip(p.f,s))j--;s.el=0;s.ans=''}
+  s.i=j;s.st=s.was==='find'&&!s.t0?'find':'run';s.askAt=0;s.go=0;spSave(s);
+  if(store.get('coyDrop',null))store.set('coyDrop',null);
+  if(!dv()||!dv().scr){const e=await spDriveStart(s);if(e){const q=SP();q.st='hold';spSave(q);spBar();return e}
+    if(s.clip)await spLock(async d=>{if(d.ph==='climb'){const m=Math.max(0.5,(s.clip.ms-(s.el||0))/60000);spGoal(d,spPeak(d,spMins(s)+m),m*0.75);d.clip=1}})}
+  await spLock(async d=>{d.pause=false;d.frz=0;if(!s.plug&&d.main==='a')d.both=false;if(!wasHalt||o.low)d.ease={at:Date.now(),ms:45000,from:0.35};d.sur=null;d.dial=null});
+  spBar();if(s.st==='run'){if(!o.quiet){spBrg=true;let ok=false;try{ok=await spBridge(it)}finally{spBrg=false}if(!ok)return 'Going on.'}if(spLines[SP().i]&&spLines[SP().i].k==='clip'&&SP().clip)await spClipStart();spLoop()}return 'Going on.'}
+async function spBridge(it){return await spSpeak(SP_BRIDGE[Math.floor(Math.random()*SP_BRIDGE.length)]+(it.k==='clip'&&(SP()||{}).clip?' Put your clip back on.':''))}
+/* what he says or types while it runs. true = dealt with, no reply from her needed */
+const SP_HOLDW=/\b(hold on|hang on|hold up|one (sec|second|minute|moment)|just a (sec|second|minute|moment)|give me a (sec|second|minute|moment)|time ?out|pause (it|this|the script)|need (a|the) (minute|second|break|toilet|loo|wee|poo)|go to the (toilet|loo))\b/i;
+const SP_OUT=/\b(plug|pads?|leads?|cables?)\b.{0,30}\b(out|off|loose|slipp\w*|fell|fallen)\b/i;
+const SP_WRONG=/\bclamps?\b.{0,20}\b(slipp\w*|fell|fallen|came off)\b|\b(plug|pads?|leads?|cables?|headphones?|clip|phone|battery|coyote|cramp|door|someone|somebody)\b.{0,30}\b(out|off|loose|slipp\w*|hurt\w*|stuck|fell|fallen|stopp\w*|won'?t|isn'?t|not|need\w*|home|here|dead|flat|broken?|froze\w*|moved)\b|\bcramp\b/i;
+async function spHear(v){const s=SP();if(!s||!['run','find'].includes(s.st))return false;const voiceIn=/^\s*\u{1F399}/u.test(v),t=String(v).replace(/\u{1F399}\uFE0F?/gu,'').replace(/[\u2018\u2019]/g,"'").trim();
+  const keep=()=>{history.push({who:'me',text:v,at:Date.now()});saveHistory();bubble(v,'me')};
+  if(s.st==='find'&&!SP_HOLDW.test(t)){keep();return true}   /* finding his level: the driver reads his words itself */
+  if(/^\W*(h|l|higher|lower|more|less|too much|ouch|ow+|harder|softer)\W*$/i.test(t)){if(/^\W*(h|higher|more|harder)\b/i.test(t))await dvKey('H');keep();return true}
+  const n=t.split(/\s+/).length,hold=(SP_HOLDW.test(t)&&(!voiceIn||n<=9))||/^\W*wait\b/i.test(t)&&n<=4||(s.askAt?SP_OUT:SP_WRONG).test(t);
+  if(hold){await spHold('said');return false}
+  if(s.askAt){if(t.replace(/[^a-z]/gi,'').length>1){const q=SP();q.ans=t.slice(0,200);spSave(q);spBar()}keep();return true}
+  if(voiceIn){keep();return true}
+  await spHold('said');return false}   /* he typed or used the mic button: he wants her */
+/* once a second: STOP and carry on, the clamp clock, the connection, and picking up again after she has spoken */
+async function spTick(){const s=SP();if(!s||!spOn()||spFading)return;const now=Date.now();spBar();
+  if(halted()){if(s.st!=='halt'&&s.st!=='hold'){s.was=s.st;s.st='halt';s.heldAt=now;spSave(s);spClipStop()}return}
+  if(sitLevel()!=='private'||locked){if(s.st!=='hold'){spFading=true;await spHold('private');spFading=false;act('tool','Script on hold: '+(locked?'VOIDLOCK':'not Private'))}return}
+  if(s.st==='halt'){spFading=true;try{await spBack({quiet:s.was==='find'})}finally{spFading=false}return}
+  if(s.st==='hold'){if(s.go&&!busy&&!b_speaking()&&now-s.go>2500&&!spAway()){const o=s.goO||{};s.go=0;spSave(s);spFading=true;try{const r=await spBack(Object.assign({quiet:1},o));if(r!=='Going on.')note(r)}finally{spFading=false}}
+    else if(now-s.heldAt>3*3600000)spStopAll('it was on hold for 3 hours');return}
+  if(s.st==='run'&&coyDrop()){spHold('drop');return}
+  if(!dv()||!dv().scr){spHold('drive');return}
+  if(s.clOn&&!s.clOff&&now-s.clOn>88*60000){s.clOff=now;s.inter='Clamps off now. Both of them, slowly. That is long enough.';spSave(s)}
+  if(s.st==='run'&&!spLoopOn&&!spBrg){if(!spLines.length)await spFile();spLoop()}}
+setInterval(spTick,1000);
+/* the bar above the buttons */
+const mmL=ms=>{const x=Math.max(0,Math.round(ms/1000));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0')};
+let spBarH='';
+function spBar(){const b=$('spBar');if(!b)return;const s=SP(),on=spOn()&&sitLevel()!=='beside';if(!on){if(spTest){b.hidden=false;b.style.display='flex'}else{b.hidden=true;b.style.display='none'}if(spTest&&spBarH!=='t'){spBarH='t';spDraw('Hear a bit',[['Stop',()=>{spTest=null;stopVoice();spBar()}]])}else if(!spTest)spBarH='';spKitBar();return}
+  const it=spLines[s.i]||{};let k,t,B;
+  if(s.st==='find'){t='Your level: H for more, L for less, Good when it\u2019s right.';B=[['Hold on',()=>spHold('tap')]];k='f'}
+  else if(s.st==='run'){const clip=it.k==='clip'&&s.clip;t=clip?'\u25B6 Clip, '+mmL(s.clip.ms-(s.el||0))+' left':s.askAt?'\u{1F442} She\u2019s listening':'\u25B6 '+Math.round(spMins(s))+' min';k='r'+(clip?'c':'')+(s.askAt?'a':'');B=(s.askAt?[['I\u2019ve said it',()=>{const q=SP();q.ans='(said it)';spSave(q)}]]:[]).concat([['Hold on',()=>spHold('tap')]])}
+  else if(s.st==='halt'){t='The script is waiting too.';B=[['End it',()=>{store.set('halt',null);haltBar();spStopAll('he ended it')}]];k='s'}
+  else{t='\u23F8 On hold';k='h'+(s.plug?1:0);B=[['\u25B6 Carry on',()=>spTap({})]].concat(s.plug?[['No plug',()=>spTap({noplug:1})]]:[],[['Skip part',()=>spTap({skip:1})],['End it',()=>{if(confirm('End the script?'))spStopAll('he ended it')}]])}
+  b.hidden=false;b.style.display='flex';if(spBarH!==k){spBarH=k;spDraw(t,B)}else{const e=b.firstChild;if(e&&e.textContent!==t)e.textContent=t}spKitBar()}
+function spDraw(t,B){const b=$('spBar');b.textContent='';const x=document.createElement('span');x.style.cssText='flex:1 1 110px';x.textContent=t;b.appendChild(x);B.forEach(([n,f],i)=>{const e=document.createElement('button');e.className='btn'+(i===0&&/Carry|said/.test(n)?' primary':'');e.textContent=n;e.onclick=f;b.appendChild(e)})}
+async function spTap(o){if(spFading)return;spFading=true;let r;try{r=await spBack(o)}finally{spFading=false}if(r!=='Going on.')toast(r)}
+/* ===== starting ===== */
+const spCall=async(p,b)=>{const r=await fetch(HELPER+'/play'+p,b?{method:'POST',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify(b)}:{headers:{'X-Code':syncCode}});if(!r.ok)throw new Error('helper '+r.status);return await r.json()};
+async function spFile(id){const s=SP(),k=id||(s&&s.sid);if(!k)return false;let x=store.get('spTx',null);if(!x||x.id!==k||id){try{const d=await spCall('/text?id='+encodeURIComponent(k));if(d&&d.text){x=d;store.set('spTx',d)}}catch(e){if(!x||x.id!==k)return false}}if(!x||x.id!==k||!x.text)return false;spLines=spParse(x.text);return x}
+async function spDriveStart(s){if(sitLevel()!=='private')return 'Tap Private first.';if(!store.get('estimOn',false))return 'Coyote control is switched off in the Toys tab.';const no=coyReady().filter(x=>x.ok===false);if(no.length)return no.map(x=>x.t).join('\n');
+  if(estimRoute()==='dglab')await estimSend({action:'ping',src:'drv'});const T=coyTop(),wa=dvWired('a'),wb=dvWired('b');if(!wa&&!wb)return 'Neither channel has a top above 0.';
+  const main=wa?'a':'b',now=Date.now(),known=(coyComf()||{})[main]||0,o=main==='a'?'b':'a';
+  const d={v:1,id:now,scr:1,mins:s.mins,hi:T[main],C:[{f:1,p:known||1,m:0.5,r:1,tea:0}],i:0,ph:known?'climb':'find',phAt:now,main,both:!!(main==='a'?wb&&s.plug:wa),off:0,comf:known,fAt:now,fMsg:now,hold:0,busy:0,trNext:0,surNext:now+300000,theme:'',kink:'',th:[],pr:[],kept:[],log:[],last:now,used:[],hb:0};
+  const z=sit(),end=now+(s.mins+60)*60000;if(z.privUntil&&z.privUntil<end){z.privUntil=end;saveLedger();sitBar()}dvTrack(d);dvNote(d,'script started');dvSave(d);setTimeout(dvTick,300);return ''}
+async function spStart(id,o){o=o||{};if(spOn())return 'One is already running.';if(dv())return 'A hands-off session is running. End that first.';if(halted()){store.set('halt',null);haltBar()}
+  if(o.a)store.set('coySetup',{a:o.a,b:o.b||'nothing',at:Date.now()});store.set('coySeen',Date.now());
+  const x=await spFile(id);if(!x||!spLines.length)return 'Couldn\u2019t load the script. Check your internet.';spSaid=[];spTest=null;
+  const s={sid:x.id,title:x.title,gist:x.gist||'',mins:+x.mins||90,i:0,el:0,st:'find',plug:!!o.plug,t0:0,at:Date.now()};const e=await spDriveStart(s);if(e)return e;
+  if(dv().ph==='climb'){s.st='run';s.t0=Date.now()}spSave(s);spAhead(0,s);spLock2(true);act('tool','Script started: '+x.title);spBar();if(s.st==='run')spLoop();return ''}
+/* about a minute in her voice: no Coyote, no toys, short gaps */
+async function spHearBit(id){if(spOn()){toast('A script is running');return}const x=await spFile(id);if(!x){toast('Couldn\u2019t load it. Check your internet.');return}const me=spTest={},t0=Date.now(),s={plug:true};stopVoice();spBar();spAhead(0,s);
+  for(const it of spLines){if(spTest!==me||Date.now()-t0>60000)break;if(it.k==='wait')await new Promise(r=>setTimeout(r,Math.min(3500,it.s*1000)));else if(it.k==='say'&&!spSkip(it.f,s)){const r=await spVoice(it.t);if(r!=='ok'){if(r==='mute')toast('Tap the screen once, then try again');break}}else if(it.k==='ask'||it.k==='clip')break}
+  if(spTest===me)spTest=null;if(!spOn())spLines=[];spBar()}
+/* ===== the night before: a list, never what it's for ===== */
+const spSess=()=>{const x=spMeta&&spMeta.sess;return x&&x.end+2*3600000>Date.now()?x:null};
+async function spSync(){if(!syncOn()||document.hidden)return;try{spMeta=await spCall('');spUi();spTell()}catch(e){}}
+const SP_EVE=['You\u2019re mine {W}. I\u2019ve decided what I\u2019m doing with you, and I\u2019m not telling. There\u2019s a list. Get everything on it ready tonight, and don\u2019t ask me what any of it is for.','{W}, you\u2019re mine. I\u2019ve made you a list. Have it all ready before you sleep. You\u2019ll work out what it\u2019s for when I use it on you.','I\u2019ve got plans for you {W}. Go through the list I\u2019ve left you and tick off every single thing. If something\u2019s missing when I want it, that\u2019s on you.'];
+const SP_AM='An hour. Finish the list, all of it, and get yourself clean for me.';
+const spWhen=x=>{const d=new Date(x.start),a=new Date();a.setDate(a.getDate()+1);return (d.toDateString()===new Date().toDateString()?'today':d.toDateString()===a.toDateString()?'tomorrow':'on '+d.toLocaleDateString('en-AU',{weekday:'long'}))+' at '+hhmm(x.start)};
+function spTell(){const x=spSess(),now=Date.now();if(!x||sitLevel()==='beside'||spOn())return;const t=store.get('spTold',{}),k=x.id;if(t.id!==k){t.id=k;t.eve=0;t.am=0;t.go=0}
+  const say=m=>{history.push({who:'them',text:m,at:Date.now()});saveHistory();bubble(m,'them')};
+  if(now>=x.eve&&!t.eve&&now<x.start-600000){t.eve=1;const m=SP_EVE[x.id%SP_EVE.length].replace('{W}',spWhen(x));say(m.charAt(0).toUpperCase()+m.slice(1))}
+  if(x.am&&now>=x.am&&!t.am&&now<x.start-600000){t.am=1;say(SP_AM)}
+  if(now>=x.start&&!t.go&&now<x.end){t.go=1;const un=x.kit.filter(q=>!q.ok);say(un.length?'It\u2019s time, and you haven\u2019t finished your list. '+un.length+(un.length===1?' thing':' things')+' still to go. Open it and sort it out. I\u2019ll wait, but not for long.':'It\u2019s time. Everything\u2019s ready, so there\u2019s nothing left to hide behind. Open your list and start.')}
+  store.set('spTold',t);spKitBar()}
+function spKitBar(){const b=$('spKit');if(!b)return;const x=spSess(),now=Date.now(),on=!!(x&&now>=x.eve&&!spOn()&&sitLevel()!=='beside'&&!x.done);b.hidden=!on;b.style.display=on?'flex':'none';if(on){const n=x.kit.filter(q=>q.ok).length;$('spKitT').textContent='List: '+n+' of '+x.kit.length+(now>=x.start-900000?' \u00B7 it\u2019s time':'')}}
+async function spTick1(i,ok){const x=spSess();if(!x)return;x.kit[i].ok=ok;spKitBar();try{const r=await spCall('/tick',{i,ok});if(r.sess)spMeta.sess=r.sess}catch(e){toast('Not saved. Check your internet.')}}
+/* the page: the list, then start */
+let spPick='';
+function spShow(id){const P=$('spPage'),B=$('spPgB'),x=spSess(),forS=x&&(!id||id===x.sid)&&Date.now()>=x.eve,sid=id||(x&&x.sid),m=((spMeta&&spMeta.list)||[]).find(q=>q.id===sid);if(!sid||!m){toast('No script here yet');return}spPick=sid;B.textContent='';
+  const add=(t,c,tag)=>{const e=document.createElement(tag||'div');e.textContent=t;e.style.cssText=c||'margin:0 0 10px';B.appendChild(e);return e};$('spT').textContent=forS?'Your list':m.title;
+  const kit=forS?x.kit:(m.kit||[]).map(t=>({t,ok:false}));add(forS?'Tick each one when it\u2019s ready.':'What you need. About '+m.mins+' minutes, plus time to set up.','margin:0 0 10px;opacity:.75');
+  kit.forEach((q,i)=>{const l=document.createElement('label');l.style.cssText='display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)';const c=document.createElement('input');c.type='checkbox';c.checked=!!q.ok;c.style.cssText='width:22px;height:22px;flex:none;margin:0';c.onchange=()=>{q.ok=c.checked;if(forS)spTick1(i,c.checked)};const t=document.createElement('span');t.textContent=q.t;l.appendChild(c);l.appendChild(t);B.appendChild(l)});
+  const T=coyTop();add('To start','margin:18px 0 6px;font-weight:600');
+  add('Keep Planner open on this screen the whole time. Watch your clip on another screen, or from the Vault here.','margin:0 0 10px;opacity:.75');
+  const box=(t,on,id2)=>{const l=document.createElement('label');l.style.cssText='display:flex;gap:12px;align-items:flex-start;padding:8px 0';const c=document.createElement('input');c.type='checkbox';c.checked=on;c.id=id2;c.style.cssText='width:22px;height:22px;flex:none;margin:0';const s=document.createElement('span');s.textContent=t;l.appendChild(c);l.appendChild(s);B.appendChild(l);return c};
+  box('Pads are on, channel A'+(T.a?'':' (its top is 0 in the Toys tab)'),false,'spA');if(m.plug)box('The e-stim plug is in, channel B'+(T.b?'':'. Its top is 0 in the Toys tab, so it would stay silent'),false,'spB');box('She can hear me (turns on the breathing monitor and its mic)',true,'spM');
+  $('spGo').textContent='Start';P.hidden=false;P.style.display='flex';B.scrollTop=0}
+function spHide(){const P=$('spPage');P.hidden=true;P.style.display='none'}
+setTimeout(()=>{if(!$('spGo'))return;$('spX').onclick=spHide;$('spKitGo').onclick=()=>spShow('');
+  $('spGo').onclick=async()=>{const A=$('spA').checked,Bq=$('spB'),b=!!(Bq&&Bq.checked);if(!A){toast('Tick the pads first');return}if(sitLevel()!=='private'){toast('Tap Private first');return}if($('spM').checked&&!bm.on)bmStart();vUnlock();$('spGo').disabled=true;let e;try{e=await spStart(spPick,{plug:b,a:'pads',b:b?'e-stim butt plug':'nothing'})}finally{$('spGo').disabled=false}
+    if(e){toast(e.split('\n')[0]);const w=$('spPgB'),z=document.createElement('div');z.textContent=e;z.style.cssText='white-space:pre-wrap;color:#ff6b6b;margin:10px 0';w.appendChild(z);w.scrollTop=w.scrollHeight;return}spHide();$('toysSheet').hidden=true};
+  $('spBook').onclick=async()=>{const d=$('spDay').value,a=$('spFrom').value,b=$('spTo').value,r=await spBook({start:a,end:b,day:d});toast(r.split('.')[0]+'.');spUi()};
+  $('spUnbook').onclick=async()=>{try{spMeta=await spCall('/cancel',{});toast('Cancelled');spUi();spKitBar()}catch(e){toast('Couldn\u2019t reach the helper')}};
+  /* the app was closed in the middle of one: it waits, silent, until he says */
+  const s=SP();if(s&&(s.st==='run'||s.st==='find')){if(Date.now()-(+((dv()||{}).last)||0)>7200000)spStopAll('the app was closed');else{s.was=s.st;s.st='hold';s.how='closed';s.heldAt=Date.now();spSave(s);const D=dv();if(D&&D.scr){D.pause=true;dvSave(D)}estimSend({action:'stop',src:'drv'});spFile();spBar()}}else if(s&&s.st==='hold')spFile();
+  spSync();setInterval(spSync,300000);setInterval(spTell,20000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(spSync,1200)})},0);
+function spUi(){const L=$('spList');if(!L)return;L.textContent='';const M=(spMeta&&spMeta.list)||[],x=spSess();if(!M.length)L.textContent=syncOn()?'None yet.':'Connect this device to the helper first.';
+  M.forEach(m=>{const d=document.createElement('div');d.style.cssText='padding:10px 0;border-bottom:1px solid var(--line)';const t=document.createElement('div');t.style.fontWeight='600';t.textContent=m.title+' \u00B7 about '+m.mins+' minutes';d.appendChild(t);const r=document.createElement('div');r.className='row';r.style.cssText='gap:8px;margin-top:8px;flex-wrap:wrap';[['Hear a bit',()=>{$('toysSheet').hidden=true;vUnlock();spHearBit(m.id)}],['Get ready and start',()=>spShow(m.id)]].forEach(([n,f])=>{const b=document.createElement('button');b.className='btn';b.textContent=n;b.onclick=f;r.appendChild(b)});d.appendChild(r);L.appendChild(d)});
+  $('spNow').textContent=x?'She has you '+spWhen(x)+' to '+hhmm(x.end)+'. '+(Date.now()<x.eve?'Your list comes '+(new Date(x.eve).toDateString()===new Date().toDateString()?'at '+hhmm(x.eve):'the evening before')+'.':'Your list is ready.'):'Tell her, or set it here. She picks the script, and you get a list the evening before.';$('spUnbook').hidden=!x;$('spForm').hidden=!!x}
+/* his time coming up. Times are his own clock; the helper sends the plain reminders even with the app closed */
+async function spBook(a){if(!syncOn())return 'Not booked: this device isn\u2019t connected to the helper.';const st=whenFrom(a.start,a.day),now=Date.now();if(!st||st<now+5*60000)return 'Not booked: give the start time (HH:MM, 24-hour) and the day.';let en=a.end?whenFrom(a.end,a.day):st+(+a.minutes||0)*60000;if(en&&en<=st)en+=86400000;if(!(en>st+20*60000)||en-st>8*3600000)return 'Not booked: find out how long he has, then give the end time.';
+  const e=new Date(st);e.setDate(e.getDate()-1);e.setHours(19,30,0,0);let eve=e.getTime();if(eve<now)eve=now;const am=st-3600000>now+600000?st-3600000:0;
+  let d;try{d=await spCall('/book',{start:st,end:en,eve,am})}catch(x){return 'Not booked: couldn\u2019t reach the helper.'}if(d.error)return 'Not booked: '+d.error;spMeta=d;store.set('spTold',{});spUi();spTell();
+  return 'Booked: '+stamp(st)+' to '+hhmm(en)+'. You have picked a written session that fits (the app holds it; you don\u2019t know its name and must not guess). His list of things to get ready appears '+(eve<=now+60000?'now':'at '+hhmm(eve)+' the evening before')+' with one plain notification; you never say what anything is for. Tell him in a line or two that he\u2019s yours then, and nothing more.'}
+/* her side */
+TOOLS.push({type:'function',function:{name:'script',description:'Your written sessions, which the app performs in your voice. book: he tells you he has time alone coming up (e.g. tomorrow 7 till 10): give day, start and end; use this, not book_session, for a private session with the Coyote. unbook: it\u2019s off. ONLY while one is ON HOLD: carry_on (go back in a little before where it stopped; without_plug true if the plug stays out for good; clip_minutes to change how long this clip runs), skip (leave out the rest of this part), finish_live (drop the script, you run the rest yourself), end (over for today).',parameters:{type:'object',properties:{action:{type:'string',enum:['book','unbook','carry_on','skip','finish_live','end']},day:{type:'string',enum:['today','tomorrow']},start:{type:'string',description:'24-hour HH:MM'},end:{type:'string',description:'24-hour HH:MM'},without_plug:{type:'boolean'},clip_minutes:{type:'number'}},required:['action']}}});
+async function spTool(a){const k=a.action;if(k==='book')return await spBook(a);if(k==='unbook'){try{spMeta=await spCall('/cancel',{});spUi();spKitBar();return 'Cancelled.'}catch(e){return 'Couldn\u2019t reach the helper.'}}
+  const s=SP();if(!s||s.st!=='hold')return 'Nothing ran: no script is on hold.';
+  if(k==='carry_on'||k==='skip'){if(sitLevel()!=='private')return 'Not yet: he isn\u2019t Private. Ask him to tap Private.';const said=history.some(m=>m.who==='me'&&!m.hide&&(+m.at||0)>=s.heldAt-3000);if(!said)return 'Not yet: he hasn\u2019t answered you. Wait for him.';
+    if(+a.clip_minutes&&s.clip)s.clip.ms=dvC(+a.clip_minutes,1,40)*60000+(s.el||0);s.go=Date.now();s.goO={noplug:a.without_plug===true?1:0,skip:k==='skip'?1:0};spSave(s);return 'It goes on by itself as soon as you stop talking, with the Coyote easing up from low. Your message now is the way back in: ONE short line in character, no question.'}
+  if(k==='finish_live'){const left=Math.max(10,Math.round(s.mins-spMins(s)));spStopAll('finishing live');return 'The script is dropped. About '+left+' minutes were left. You run it now: use drive start with minutes '+left+' when he is ready.'}
+  if(k==='end'){spStopAll('ended');return 'Over: the Coyote is at 0. '+(s.clOn&&!s.clOff?'His clamps are still on: tell him to take them off. ':'')+'Say something warm.'}
+  return 'Unknown action.'}
+function spText(){const s=SP();if(!spOn())return '';const m=Math.round(spMins(s)),cl=s.clOn&&!s.clOff?Math.round((Date.now()-s.clOn)/60000):0,nx=spLines.slice(s.i+1).find(x=>x.k==='sec');
+  return '\n\nA WRITTEN SESSION IS ON, performed in your voice by the app: \u201C'+s.title+'\u201D, '+m+' minutes in of about '+s.mins+'. '+(s.st==='halt'?'HE SAID STOP: everything waits until he says or taps carry on; then the app goes back in by itself.':'IT IS ON HOLD and the Coyote is at 0'+(s.how==='said'?' because of what he just said':'')+'. You are live now. Stay the same woman, in character, but practical: sort out whatever it is, no fuss, no hurry, no guilt. If the plug needs to come out, let him: he can clean it and put it back, or leave it out for good. One or two short sentences at a time. When he says he is ready, use the script tool (carry_on, or skip, or finish_live). Don\u2019t use estim or drive: the app brings the Coyote back up.')
+  +(spSaid.length?'\nThe last thing you said to him: \u201C'+spSaid.slice(-2).join(' ')+'\u201D':'')+(s.sec?'\nWhere it is: '+s.sec.toLowerCase()+(nx?'; next: '+nx.name.toLowerCase():'; the last part')+'.':'')+'\nThe plug is '+(s.plug?'part of it':'NOT in use')+'.'+(cl?' His clamps have been on for '+cl+' minutes (90 is his own limit; if he needs a long break, have him take them off).':'')+' Never tell him what comes next.'}
 /* LET CLAUDE IN (30 Dec, helper/door.js): a switch he holds. Claude can read a fixed list and leave suggestions; nothing changes until he
    taps Allow here. Vesper has no tool for any of this. The bar never shows during a drive, scene or clip, or beside someone, and says nothing private. */
 let doorD=null,doorBusy=false,doorHush=0;
@@ -4205,7 +4468,7 @@ const doorBit=w=>({scripts:'scripts',words:'limits and notes in your own words',
 function doorUi(){const D=doorD||{},S=D.sug||[],n=S.length,tm=t=>new Date(t).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'});$('doorOn').checked=!!D.on;
   $('doorStat').textContent=!syncOn()?'Connect this device to the helper first.':!doorD?'':(D.on?'ON until '+tm(D.until)+'.':'Off: Claude can\u2019t see anything.')+((D.read||[]).length?' Last read: '+D.read.slice(0,3).map(x=>doorBit(x.w)+' ('+tm(x.at)+')').join(', ')+'.':'');
   const q=$('doorSee');q.hidden=!n;q.textContent='See '+n+' suggestion'+(n===1?'':'s');
-  const ok=n&&Date.now()>doorHush&&sitLevel()!=='beside'&&!dv()&&!run()&&!vPl&&!halted(),b=$('doorBar');b.hidden=!ok;b.style.display=ok?'flex':'none';$('doorBarT').textContent=n+' suggestion'+(n===1?'':'s')+' from Claude'}
+  const ok=n&&Date.now()>doorHush&&sitLevel()!=='beside'&&!dv()&&!run()&&!vPl&&!halted()&&!spOn(),b=$('doorBar');b.hidden=!ok;b.style.display=ok?'flex':'none';$('doorBarT').textContent=n+' suggestion'+(n===1?'':'s')+' from Claude'}
 const doorNow=f=>f==='real'?ledger.real||'':f==='pat'?ledger.pat||'':f==='coy'?store.get('coyoteNote','')||'':comp()[f]||'';
 function doorShow(){const s=((doorD||{}).sug||[])[0],P=$('doorPage');if(!s){P.hidden=true;P.style.display='none';return}
   const B=$('doorBody'),add=(t,c)=>{const e=document.createElement('div');e.textContent=t;e.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 12px;'+(c||'');B.appendChild(e);return e};B.innerHTML='';B.dataset.id=s.id;$('doorT').textContent=s.title;
@@ -4213,9 +4476,10 @@ function doorShow(){const s=((doorD||{}).sug||[])[0],P=$('doorPage');if(!s){P.hi
   if(s.kind==='text'){const cur=doorNow(s.field);if(cur.trim()!==String(s.old||'').trim()){add('You\u2019ve changed this since Claude read it, so it can\u2019t be allowed. Tap No, then ask Claude to look again.','color:#ff6b6b;font-weight:600');$('doorYes').disabled=true}
     add('It would say:','font-weight:600;margin-bottom:4px');add(s.text);if(cur){const d=document.createElement('details'),m=document.createElement('summary');m.textContent='What it says now';d.appendChild(m);B.appendChild(d);const o=add(cur,'opacity:.75;margin-top:8px');d.appendChild(o)}}
   else if(s.kind==='drop'){add('These would be deleted for good:','font-weight:600;margin-bottom:4px');(s.items||[]).forEach(x=>add('\u2022 '+x.t,'margin-bottom:4px'))}
+  else if(s.kind==='script'){add('A written session for the new Scripts page. The words aren\u2019t shown, so they stay a surprise.');add(s.about||'')}
   else{add('This app is out of date. Close it fully and open it again.');$('doorYes').disabled=true}
   B.scrollTop=0;P.hidden=false;P.style.display='flex'}
-async function doorDo(s){if(s.kind==='drop'){for(const x of s.items)libSet((await libPost('/lib/drop',{id:x.id})).lib);libUi();return}
+async function doorDo(s){if(s.kind==='script'){setTimeout(spSync,2500);return}if(s.kind==='drop'){for(const x of s.items)libSet((await libPost('/lib/drop',{id:x.id})).lib);libUi();return}
   const f=s.field,v=s.text;if(f==='real'||f==='pat'){ledger[f]=v;const T=$(f==='real'?'realTx':'patTx');T.value=v;delete T.dataset.d;saveLedger()}
   else if(f==='coy'){store.set('coyoteNote',v.slice(0,8000));store.set('coyAt',Date.now());$('coyNote').value=v;toysTouch();coyNoteShow()}
   else{ledger.comp=Object.assign({},comp(),{[f]:v,at:Date.now()});saveLedger();compUI()}
@@ -4365,7 +4629,7 @@ let rpArmed=false;$('resetPersona').onclick=()=>{if(!rpArmed){rpArmed=true;$('re
 $('newChat').onclick=()=>{$('sheet').hidden=true;openSess(true)};
 $('stopBtn').onclick=async()=>{const r=await stopNow('button');if(r.live)sitTurn(stopMsg(r));else toast(r.bad.length?'Couldn\u2019t reach '+r.bad.join(' and '):'Stopped (nothing was running)')};
 $('goBtn').onclick=async()=>{const r=await carryOn();history.push({who:'me',hide:true,text:'[The app: {{N}} tapped Carry on. '+r+']',at:Date.now()});saveHistory()};
-$('lowBtn').onclick=()=>{store.set('halt',null);store.set('coySnap',null);haltBar();sitTurn('[The app: {{N}} is ready to go on but wants to START LOW, not go back to the old level. Set it low with estim set and ask how it feels.]')};
+$('lowBtn').onclick=()=>{if(spOn()){store.set('halt',null);store.set('coySnap',null);haltBar();spTap({low:1});return}store.set('halt',null);store.set('coySnap',null);haltBar();sitTurn('[The app: {{N}} is ready to go on but wants to START LOW, not go back to the old level. Set it low with estim set and ask how it feels.]')};
 setTimeout(haltBar,0);
 $('void').onclick=async()=>{store.set('halt',null);haltBar();stopVoice();bmStop(true);{const b=bkActive();if(b){b.status='cancelled';saveLedger();bkBadge()}}if(recOn&&rec)rec.abort();if(check)clearCheck();clearLater();note('VOIDLOCK sent…');
   if(store.get('xtSet',false)||store.get('dgSet',false))estimSend({action:'voidlock'});

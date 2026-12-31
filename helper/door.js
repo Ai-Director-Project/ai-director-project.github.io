@@ -7,6 +7,7 @@ import { sha256, logAct, readAct } from "./activity.js";
 import { getLib } from "./director.js";
 import { GLM, GLM_HOSTS } from "./ai.js";
 import { addGrok, ticks } from "./money.js";
+import { tidyScript, saveScript } from "./play.js";
 const DOOR_HASH = "dced60adb34c98572140200e465511d07d109be18e7ce86bf03b1e537cbffcaa";
 const DAY = 24 * 3600000, FIELDS = { real: "My limits", pat: "What gets me there", world: "Your world", tastes: "Your tastes", coy: "My Coyote notes" };
 const state = async env => (await env.STORE.get("door", "json")) || {}, sugs = async env => (await env.STORE.get("doorsug", "json")) || [];
@@ -71,7 +72,10 @@ export async function doorOut(path, req, env, reply, ctx) {
       const L = await getLib(env), all = Object.keys(L).filter(k => Array.isArray(L[k])).flatMap(k => L[k]), ids = [...new Set(b.ids.map(String))], hit = ids.map(i => all.find(x => String(x.id) === i));
       if (!hit.length || hit.some(x => !x)) return reply({ error: "some of those scripts don't exist" }, 400);
       s = { kind: "drop", title: "Delete " + hit.length + " script" + (hit.length > 1 ? "s" : ""), items: hit.map(x => ({ id: String(x.id), t: String(x.title || "") })) };
-    } else return reply({ error: "kind must be text (field: " + Object.keys(FIELDS).join(", ") + ") or drop (ids)" }, 400);
+    } else if (b.kind === "script") {   // a written session for the Scripts page; it is only saved there once he taps Allow
+      const x = tidyScript(b); if (!x) return reply({ error: "a script needs a title and its text" }, 400);
+      s = { kind: "script", title: "Add \u201C" + x.title + "\u201D", about: "About " + x.mins + " minutes.", script: x };
+    } else return reply({ error: "kind must be text (field: " + Object.keys(FIELDS).join(", ") + "), drop (ids) or script (title, text, mins, kit)" }, 400);
     s.id = crypto.randomUUID(); s.at = Date.now(); s.why = why;
     await env.STORE.put("doorsug", JSON.stringify(S.concat([s]))); await logAct(env, { k: "note", t: "Claude suggested: " + s.title, s: "claude" });
     return reply({ ok: true, id: s.id, waiting: S.length + 1 });
@@ -82,7 +86,7 @@ export async function doorOut(path, req, env, reply, ctx) {
 
 // his side, from the app (after the code check): the switch, and Allow / No
 export async function doorApp(path, req, env, reply) {
-  const show = async d => reply({ on: isOn(d), until: isOn(d) ? d.until : 0, read: (d.read || []).slice(0, 5), sug: await sugs(env) });
+  const show = async d => reply({ on: isOn(d), until: isOn(d) ? d.until : 0, read: (d.read || []).slice(0, 5), sug: (await sugs(env)).map(({ script, ...s }) => s) });
   if (path === "/door" && req.method === "GET") return show(await state(env));
   if (path === "/door/set" && req.method === "POST") {
     const b = await req.json().catch(() => ({})), d = await state(env); d.until = b.on === true ? Date.now() + DAY : 0;
@@ -90,7 +94,8 @@ export async function doorApp(path, req, env, reply) {
   }
   if (path === "/door/answer" && req.method === "POST") {
     const b = await req.json().catch(() => ({})), S = await sugs(env), s = S.find(x => x.id === b.id), d = await state(env);
-    if (s) { await env.STORE.put("doorsug", JSON.stringify(S.filter(x => x !== s))); d.ans = [{ id: s.id, title: s.title, yes: b.yes === true, at: Date.now() }].concat(d.ans || []).slice(0, 20); await env.STORE.put("door", JSON.stringify(d));
+    if (s) { if (b.yes === true && s.kind === "script") await saveScript(env, s.script);
+      await env.STORE.put("doorsug", JSON.stringify(S.filter(x => x !== s))); d.ans = [{ id: s.id, title: s.title, yes: b.yes === true, at: Date.now() }].concat(d.ans || []).slice(0, 20); await env.STORE.put("door", JSON.stringify(d));
       await logAct(env, { k: "note", t: (b.yes === true ? "Allowed" : "Said no to") + " Claude's suggestion: " + s.title }); }
     return show(d);
   }
