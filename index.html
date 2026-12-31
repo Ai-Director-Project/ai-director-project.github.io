@@ -293,7 +293,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
       <h3>Let Claude in</h3>
       <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="doorOn"> <span>Claude can read my scripts and notes</span></label>
       <p class="empty" id="doorStat" style="margin-top:6px"></p>
-      <p class="empty" style="margin-top:6px">Turns itself off after a day. Claude can read: scripts, My limits, Your world, Your tastes, What gets me there, Coyote notes, Vesper’s notes, What she’s been doing, and costs. Never your photos, clips or chat, and nothing can be started or changed: Claude’s suggestions wait here until you tap Allow or No. Claude can also ask Grok or GLM to write a test script, at most 10 a day.</p>
+      <p class="empty" style="margin-top:6px">Turns itself off after a day. Claude can read: scripts, My limits, Your world, Your tastes, What gets me there, Coyote notes, Vesper’s notes and notebook, What she’s been doing, and costs. Never your photos, clips or chat, and nothing can be started or changed: Claude’s suggestions wait here until you tap Allow or No. Claude can also ask Grok or GLM to write a test script, at most 10 a day.</p>
       <div class="row" style="margin-top:8px"><button class="btn" id="doorSee" hidden>See suggestions</button></div>
     </section>
 
@@ -2606,12 +2606,18 @@ async function actFlush(){if(!actQ.length||!syncOn())return;const items=actQ.spl
   if(actQ.length){clearTimeout(actT);actT=setTimeout(actFlush,60000)}}
 /* older copies of her pages: this device's diagnostics hold every page she opened or wrote in the last 40 requests. They are put aside
    here before they roll off, so a page she wrote over can be put back. */
-async function nbSalvage(){const S=store.get('nbKeep',{});let ch=false;const add=(id,title,text,at)=>{text=String(text||'').trim();if(!id||text.length<60)return;const L=S[id]||(S[id]=[]);if(L.some(x=>x.text===text))return;L.push({title,text,at});L.sort((a,b)=>b.at-a.at);S[id]=L.slice(0,4);ch=true};
+async function nbSalvage(){const S=store.get('nbKeep',{}),F={};let ch=false;const add=(id,title,text,at)=>{text=String(text||'').trim();if(!id||text.length<60)return;const L=S[id]||(S[id]=[]);if(L.some(x=>x.text===text))return;L.push({title,text,at});L.sort((a,b)=>b.at-a.at);S[id]=L.slice(0,4);ch=true};
   try{(await dxAll()).forEach(x=>(x.tools||[]).forEach(t=>{const o=String(t.out||'');
     if(t.name==='notebook_read'){const m=o.match(/^NOTEBOOK PAGE #(\d+): ([\s\S]*?) \(last changed [\d-]+\)\n\n([\s\S]+)$/);if(m)add(+m[1],m[2],m[3],x.at)}
-    else if(t.name==='notebook_write'){const m=o.match(/^Saved to notebook page #(\d+) "([\s\S]*?)" \(\d+ characters/);let a={};try{a=JSON.parse(t.args)}catch(e){}if(m&&a.mode!=='append')add(+m[1],m[2],a.text,x.at)}}))}catch(e){}
+    else if(t.name==='notebook_write'){const m=o.match(/^Saved to notebook page #(\d+) "([\s\S]*?)" \(\d+ characters/);let a={};try{a=JSON.parse(t.args)}catch(e){}if(m&&a.mode==='append'){const t2=String(a.text||'').trim(),f=F[m[1]]||(F[m[1]]=[]);if(t2&&!f.some(q=>q.text===t2))f.push({title:m[2],text:t2,at:x.at})}else if(m)add(+m[1],m[2],a.text,x.at)}}))}catch(e){}
+  /* only additions to a page are left: join them to the last full copy, or keep them as the part that can be saved */
+  Object.keys(F).forEach(id=>{const L=S[id]||[],full=L.filter(v=>!v.part)[0],f=F[id].filter(q=>!full||q.at>full.at).sort((a,b)=>a.at-b.at);if(!f.length)return;const text=((full?full.text:'[Rebuilt from her latest additions. The older part of this page was lost.]')+'\n\n'+f.map(q=>q.text).join('\n\n')).slice(-8000),old=L.find(v=>v.part);if(old&&old.text.length>=text.length)return;S[id]=[{title:f[f.length-1].title,text,at:f[f.length-1].at,part:1}].concat(L.filter(v=>!v.part)).slice(0,4);ch=true});
   if(ch)store.set('nbKeep',S);return S}
-setTimeout(nbSalvage,3000);
+/* a page left with next to nothing on it goes back to the best copy this device has, by itself */
+async function nbHeal(){if(!syncOn())return;try{const K=await nbSalvage(),r=await fetch(HELPER+'/notebook',{headers:{'X-Code':syncCode}});if(!r.ok)return;const nb=await r.json();
+  for(const p of nb.pages||[]){if(p.text.length>4)continue;const L=(p.old||[]).concat(K[p.id]||[]).sort((a,b)=>b.text.length-a.text.length);if(!L.length)continue;
+    const q=await fetch(HELPER+'/notebook',{method:'POST',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({op:'restore',by:'him',page:String(p.id),title:L[0].title||p.title,text:L[0].text})});if(!q.ok)continue;const j=await q.json();if(typeof j.notebookText==='string'){notebookTxt=j.notebookText;store.set('notebookTxt',notebookTxt)}note('Her notebook page '+p.id+' was put back ('+L[0].text.length+' characters).')}}catch(e){}}
+setTimeout(nbHeal,4000);
 function nbOldBtns(d,id,title,cur,L){const seen=[cur];L.filter(v=>v&&v.text&&v.text!==cur).sort((a,b)=>b.at-a.at).forEach(v=>{if(seen.includes(v.text)||seen.length>4)return;seen.push(v.text);
   const w=document.createElement('details');w.style.marginTop='6px';const s=document.createElement('summary');s.style.cssText='cursor:pointer;opacity:.8';s.textContent='Older copy, '+new Date(v.at).toLocaleString('en-AU',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' ('+v.text.length+' characters)';w.appendChild(s);
   const t=document.createElement('div');t.style.cssText='white-space:pre-wrap;margin:6px 0;opacity:.85';t.textContent=v.text;w.appendChild(t);

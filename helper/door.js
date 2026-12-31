@@ -20,6 +20,7 @@ const READ = {
   words: async env => words((await env.STORE.get("chat", "json")) || {}),
   notes: async env => (((await env.STORE.get("mem", "json")) || {}).notes || []).map(n => ({ t: n.t, d: n.d, u: n.u })),
   activity: async (env, u) => { const c = Date.now() - Math.min(30, Math.max(1, +u.searchParams.get("days") || 2)) * DAY; return (await readAct(env)).filter(x => x.at >= c).map(x => ({ at: x.at, k: x.k, s: x.s, t: hide(x.t) })); },
+  notebook: async env => (((await env.STORE.get("notebook", "json")) || {}).pages || []).map(p => ({ id: p.id, title: p.title, upd: p.upd, text: p.text, old: (p.old || []).length })),
   costs: async env => { const m = (await env.STORE.get("money", "json")) || {}; return { days: m.days || {}, bal: m.bal || null, use: m.use, rate: m.rate }; },
 };
 
