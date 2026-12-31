@@ -7,7 +7,7 @@ import { dueWake, wakeDue } from "./wake.js";
 import { logAct, readAct, dueLog } from "./activity.js";
 import { dueReview, runReview, getGrowth, weekly, growthText } from "./growth.js";
 import { lgMerge, lgSame, dailyCopy, copyRoute } from "./ledger.js";
-import { getNb, nbText, nbWrite, nbRead, nbDelete } from "./notebook.js";
+import { getNb, nbText, nbWrite, nbRead, nbDelete, nbRestore } from "./notebook.js";
 import { doorOut, doorApp } from "./door.js";
 import { newsText } from "./news.js";
 import { proxyGlm } from "./ai.js";
@@ -322,8 +322,8 @@ export default {
     if (path === "/notebook" && req.method === "GET") return reply(await getNb(env));
     if (path === "/notebook" && req.method === "POST") {
       const b = await req.json().catch(() => ({}));
-      const out = b.op === "read" ? await nbRead(env, b.page) : b.op === "delete" ? await nbDelete(env, b.page) : await nbWrite(env, b);
-      if (b.op === "delete" && b.by === "him") await logAct(env, { k: "notebook", t: "{{N}} " + out.toLowerCase(), s: "app" });
+      const out = b.op === "read" ? await nbRead(env, b.page) : b.op === "delete" ? await nbDelete(env, b.page) : b.op === "restore" ? (b.by === "him" ? await nbRestore(env, b) : "Only he can put an old version back, in Settings.") : await nbWrite(env, b);
+      if ((b.op === "delete" || b.op === "restore") && b.by === "him") await logAct(env, { k: "notebook", t: "{{N}} " + out.toLowerCase(), s: "app" });
       return reply({ out, notebookText: nbText(await getNb(env)) });
     }
     // Vesper's growth: scoreboard, lessons, experiment (see growth.js)

@@ -10,6 +10,9 @@ const find = (nb, ref) => {
   return nb.pages.find(p => p.title.toLowerCase() === l) || nb.pages.find(p => p.title.toLowerCase().includes(l));
 };
 
+// the last few versions of a page, so a slip can be put back (1 Jan)
+const keepOld = p => { if (p.text && p.text.length > 40) p.old = [{ text: p.text, at: p.upd }].concat(p.old || []).slice(0, 3); };
+
 export async function nbWrite(env, a) {
   const nb = await getNb(env);
   const title = String(a.title || "").trim().slice(0, 100), text = String(a.text || "").trim();
@@ -17,6 +20,8 @@ export async function nbWrite(env, a) {
   if (!text) return "Not saved: the page was empty.";
   let p = find(nb, a.page ?? title);
   if (p && String(a.page ?? title).trim()) {
+    if (a.mode !== "append" && p.text.length > 200 && text.length < 40 && text.length < p.text.length / 5) return "Not saved: that would wipe page #" + p.id + " (" + p.text.length + " characters) and leave only \"" + text + "\". The page is unchanged. Send the whole new text, use mode append to add to it, or notebook_delete to remove it.";
+    if (a.mode !== "append" || p.text.length + text.length > MAX_TEXT) keepOld(p);
     p.text = (a.mode === "append" ? (p.text + "\n\n" + text) : text).slice(-MAX_TEXT);
     if (a.title && !/^\d+$/.test(String(a.page ?? ""))) p.title = title;
     p.upd = Date.now();
@@ -39,8 +44,19 @@ export async function nbRead(env, ref) {
 export async function nbDelete(env, ref) {
   const nb = await getNb(env); const p = find(nb, ref);
   if (!p) return "No notebook page matching \"" + ref + "\".";
-  nb.pages = nb.pages.filter(x => x !== p); await env.STORE.put(KEY, JSON.stringify(nb));
+  nb.pages = nb.pages.filter(x => x !== p); nb.bin = [p].concat(nb.bin || []).slice(0, 5); await env.STORE.put(KEY, JSON.stringify(nb));
   return "Deleted notebook page #" + p.id + " \"" + p.title + "\".";
+}
+
+// he puts an earlier version back (from the page's own old versions, or a copy his phone kept)
+export async function nbRestore(env, b) {
+  const nb = await getNb(env), id = +b.page, text = String(b.text || "").trim().slice(0, MAX_TEXT);
+  if (!text) return "Nothing to put back.";
+  let p = nb.pages.find(x => x.id === id);
+  if (p) { keepOld(p); p.text = text; p.upd = Date.now(); }
+  else { p = { id, title: String(b.title || "Page " + id).slice(0, 100), text, at: Date.now(), upd: Date.now() }; nb.pages.push(p); nb.n = Math.max(nb.n, id); nb.bin = (nb.bin || []).filter(x => x.id !== id); }
+  await env.STORE.put(KEY, JSON.stringify(nb));
+  return "Put back page #" + p.id + " \"" + p.title + "\" (" + p.text.length + " characters).";
 }
 
 export function nbText(nb) {

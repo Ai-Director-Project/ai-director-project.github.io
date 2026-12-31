@@ -2604,13 +2604,25 @@ async function actFlush(){if(!actQ.length||!syncOn())return;const items=actQ.spl
   try{const r=await fetch(HELPER+'/activity',{method:'POST',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({items,dev:/android/i.test(navigator.userAgent)?'tablet':'phone'})});if(!r.ok)throw 0}
   catch(e){actQ=items.concat(actQ).slice(-200)}
   if(actQ.length){clearTimeout(actT);actT=setTimeout(actFlush,60000)}}
+/* older copies of her pages: this device's diagnostics hold every page she opened or wrote in the last 40 requests. They are put aside
+   here before they roll off, so a page she wrote over can be put back. */
+async function nbSalvage(){const S=store.get('nbKeep',{});let ch=false;const add=(id,title,text,at)=>{text=String(text||'').trim();if(!id||text.length<60)return;const L=S[id]||(S[id]=[]);if(L.some(x=>x.text===text))return;L.push({title,text,at});L.sort((a,b)=>b.at-a.at);S[id]=L.slice(0,4);ch=true};
+  try{(await dxAll()).forEach(x=>(x.tools||[]).forEach(t=>{const o=String(t.out||'');
+    if(t.name==='notebook_read'){const m=o.match(/^NOTEBOOK PAGE #(\d+): ([\s\S]*?) \(last changed [\d-]+\)\n\n([\s\S]+)$/);if(m)add(+m[1],m[2],m[3],x.at)}
+    else if(t.name==='notebook_write'){const m=o.match(/^Saved to notebook page #(\d+) "([\s\S]*?)" \(\d+ characters/);let a={};try{a=JSON.parse(t.args)}catch(e){}if(m&&a.mode!=='append')add(+m[1],m[2],a.text,x.at)}}))}catch(e){}
+  if(ch)store.set('nbKeep',S);return S}
+setTimeout(nbSalvage,3000);
+function nbOldBtns(d,id,title,cur,L){const seen=[cur];L.filter(v=>v&&v.text&&v.text!==cur).sort((a,b)=>b.at-a.at).forEach(v=>{if(seen.includes(v.text)||seen.length>4)return;seen.push(v.text);
+  const w=document.createElement('details');w.style.marginTop='6px';const s=document.createElement('summary');s.style.cssText='cursor:pointer;opacity:.8';s.textContent='Older copy, '+new Date(v.at).toLocaleString('en-AU',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' ('+v.text.length+' characters)';w.appendChild(s);
+  const t=document.createElement('div');t.style.cssText='white-space:pre-wrap;margin:6px 0;opacity:.85';t.textContent=v.text;w.appendChild(t);
+  const b=document.createElement('button');b.className='btn primary';b.textContent='Put this one back';b.onclick=async()=>{b.disabled=true;try{const r=await fetch(HELPER+'/notebook',{method:'POST',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({op:'restore',by:'him',page:String(id),title:v.title||title,text:v.text})});if(!r.ok)throw 0;const j=await r.json();if(typeof j.notebookText==='string'){notebookTxt=j.notebookText;store.set('notebookTxt',notebookTxt)}toast(j.out||'Done');nbLoad()}catch(e){b.disabled=false;toast('Couldn\u2019t reach the helper')}};w.appendChild(b);d.appendChild(w)})}
 async function nbLoad(){const el=$('nbList');if(!syncOn()){el.textContent='Connect this device to the helper first.';return}el.textContent='Loading\u2026';
   let nb;try{const r=await fetch(HELPER+'/notebook',{headers:{'X-Code':syncCode}});nb=await r.json()}catch(e){el.textContent='Couldn\u2019t load it.';return}
-  el.innerHTML='';const P=(nb.pages||[]).slice().sort((a,b)=>b.upd-a.upd);if(!P.length){el.textContent='Nothing written yet.';return}
+  const K=await nbSalvage();el.innerHTML='';const P=(nb.pages||[]).slice().sort((a,b)=>b.upd-a.upd);if(!P.length){el.textContent='Nothing written yet.';return}
   P.forEach(p=>{const d=document.createElement('details');d.style.cssText='margin:6px 0;border:1px solid var(--line);border-radius:10px;padding:8px 10px';
     const sm=document.createElement('summary');sm.style.cssText='list-style:none;cursor:pointer;font-weight:600';sm.textContent='#'+p.id+' '+p.title;const dt=document.createElement('span');dt.style.cssText='font-weight:400;opacity:.65;font-size:12px';dt.textContent='  '+new Date(p.upd).toLocaleString('en-AU',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});sm.appendChild(dt);d.appendChild(sm);
     const tx=document.createElement('div');tx.style.cssText='white-space:pre-wrap;margin-top:6px';tx.textContent=p.text;d.appendChild(tx);
-    const del=document.createElement('button');del.className='btn';del.style.marginTop='6px';del.textContent='Delete page';del.onclick=async()=>{if(!confirm('Delete "'+p.title+'"?'))return;try{await fetch(HELPER+'/notebook',{method:'POST',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({op:'delete',page:String(p.id),by:'him'})});nbLoad()}catch(e){toast('Couldn\u2019t delete it')}};d.appendChild(del);el.appendChild(d)})}
+    const del=document.createElement('button');del.className='btn';del.style.marginTop='6px';del.textContent='Delete page';del.onclick=async()=>{if(!confirm('Delete "'+p.title+'"?'))return;try{await fetch(HELPER+'/notebook',{method:'POST',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({op:'delete',page:String(p.id),by:'him'})});nbLoad()}catch(e){toast('Couldn\u2019t delete it')}};nbOldBtns(d,p.id,p.title,p.text,(p.old||[]).concat(K[p.id]||[]));d.appendChild(del);el.appendChild(d)})}
 setTimeout(()=>{const b=$('nbBox');if(!b)return;b.addEventListener('toggle',()=>{if(b.open)nbLoad()});$('nbRefresh').onclick=nbLoad},0);
 let grData=null;
 async function grCall(path,body){const o={headers:{'Content-Type':'application/json','X-Code':syncCode}};if(body!==undefined){o.method='POST';o.body=JSON.stringify(body)}
