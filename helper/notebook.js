@@ -53,7 +53,7 @@ export async function nbRestore(env, b) {
   const nb = await getNb(env), id = +b.page, text = String(b.text || "").trim().slice(0, MAX_TEXT);
   if (!text) return "Nothing to put back.";
   let p = nb.pages.find(x => x.id === id);
-  if (p) { keepOld(p); p.text = text; p.upd = Date.now(); }
+  if (p) { keepOld(p); p.text = text; if (b.title) p.title = String(b.title).slice(0, 100); p.upd = Date.now(); }
   else { p = { id, title: String(b.title || "Page " + id).slice(0, 100), text, at: Date.now(), upd: Date.now() }; nb.pages.push(p); nb.n = Math.max(nb.n, id); nb.bin = (nb.bin || []).filter(x => x.id !== id); }
   await env.STORE.put(KEY, JSON.stringify(nb));
   return "Put back page #" + p.id + " \"" + p.title + "\" (" + p.text.length + " characters).";
