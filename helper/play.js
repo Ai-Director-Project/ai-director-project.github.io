@@ -9,10 +9,10 @@ const L = (a, n) => (Array.isArray(a) ? a : []).map(x => String(x).slice(0, 160)
 export function tidyScript(b) {
   const text = String(b.text || "").trim(), title = String(b.title || "").trim().slice(0, 80);
   if (!title || text.length < 200 || text.length > 60000) return null;
-  return { id: String(b.id || title.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, 40), title, mins: Math.max(5, Math.min(240, Math.round(+b.mins || 60))), plug: !!b.plug, text, gist: String(b.gist || "").slice(0, 600), kit: L(b.kit, 20), decoy: L(b.decoy, 6), at: Date.now() };
+  return { id: String(b.id || title.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, 40), title, mins: Math.max(5, Math.min(240, Math.round(+b.mins || 60))), plug: !!b.plug, text, gist: String(b.gist || "").slice(0, 600), tease: String(b.tease || "").slice(0, 1200), kit: L(b.kit, 20), decoy: L(b.decoy, 6), at: Date.now() };
 }
 export async function saveScript(env, s) { const A = await all(env), o = A.find(x => x.id === s.id); await env.STORE.put("scripts", JSON.stringify(A.filter(x => x.id !== s.id).concat([Object.assign({ last: o && o.last || 0 }, s)]).slice(-20))); }
-const show = async env => ({ list: (await all(env)).map(({ id, title, mins, kit, plug, last }) => ({ id, title, mins, kit, plug: !!plug, last: last || 0 })), sess: await sess(env) });
+const show = async env => ({ list: (await all(env)).map(({ id, title, mins, kit, plug, last, tease }) => ({ id, title, mins, kit, plug: !!plug, last: last || 0, tease: tease || "" })), sess: await sess(env) });
 
 export async function playRoute(path, req, env, reply) {
   if (path === "/play" && req.method === "GET") return reply(await show(env));
