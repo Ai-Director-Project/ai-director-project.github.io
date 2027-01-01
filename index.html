@@ -196,6 +196,7 @@ body.plain .btn.warn{color:var(--danger)}
 body.plain .toast{background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.12)}
 .stoprow{display:flex}.stoprow .void{flex:1}.stoprow #stopBtn{flex:1.6;border-right:1px solid var(--line)}body.plain #stopBtn::after{content:"Pause"!important}
 body.plain .void{font-size:0}
+body.lowgap .void{padding-bottom:10px}.composer{padding-block:7px}.composer .send{width:40px;height:40px;font-size:17px}.composer textarea{padding:8px 14px}
 body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:.05em}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom,0px));z-index:20;background:#2b1520;border:1px solid var(--line);padding:10px 16px;border-radius:14px;font-size:14px;max-width:calc(100% - 32px);text-align:center}
 @media (prefers-reduced-motion:reduce){.photo{transition:none}}
@@ -293,7 +294,7 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
       <h3>Let Claude in</h3>
       <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="doorOn"> <span>Claude can read my scripts and notes</span></label>
       <p class="empty" id="doorStat" style="margin-top:6px"></p>
-      <p class="empty" style="margin-top:6px">Turns itself off after a day. Claude can read: scripts, My limits, Your world, Your tastes, What gets me there, Coyote notes, Vesper’s notes and notebook, What she’s been doing, and costs. Never your photos, clips or chat, and nothing can be started or changed: Claude’s suggestions wait here until you tap Allow or No. Claude can also ask Grok or GLM to write a test script, at most 10 a day.</p>
+      <p class="empty" style="margin-top:6px">Turns itself off after a day. Claude can read: scripts, My limits, Your world, Your tastes, My toys, What gets me there, Coyote notes, Vesper’s notes and notebook, What she’s been doing, and costs. Never your photos, clips or chat, and nothing can be started or changed: Claude’s suggestions wait here until you tap Allow or No. Claude can also ask Grok or GLM to write a test script, at most 10 a day.</p>
       <div class="row" style="margin-top:8px"><button class="btn" id="doorSee" hidden>See suggestions</button></div>
     </section>
 
@@ -458,6 +459,9 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
       <textarea id="compWorld" rows="8" class="btn" style="width:100%;box-sizing:border-box;resize:vertical;font-size:14px;line-height:1.4;text-align:left"></textarea>
       <p class="empty" style="margin:8px 0 4px">Your tastes: what works for you.</p>
       <textarea id="compTastes" rows="8" class="btn" style="width:100%;box-sizing:border-box;resize:vertical;font-size:14px;line-height:1.4;text-align:left"></textarea>
+      <p style="margin:12px 0 4px"><b>My toys</b><br><span class="empty">One card each. She always sees the short line, and the whole card when that toy comes up.</span></p>
+      <textarea id="toyTx" rows="8" class="btn" style="width:100%;box-sizing:border-box;resize:vertical;font-size:14px;line-height:1.4;text-align:left"></textarea>
+      <div class="row" style="margin:6px 0 0"><button class="btn primary" id="toySave">Save</button></div>
       <p class="empty" style="margin-top:6px">Shared between your phone and tablet. Her notes from before 15 Dec are no longer shown to her (they're kept below as a backup).</p>
     </section>
 
@@ -994,6 +998,9 @@ chat.addEventListener('scroll',()=>{if(document.body.classList.contains('vbg'))c
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)later()});window.addEventListener('pageshow',later);
   window.addEventListener('orientationchange',()=>{full=0;setTimeout(fit,300)});fit()})();
 let busy=false;
+/* on the iPhone home-screen app the page stops short of the bottom edge, so the bar needn't keep clear of the home line as well */
+function lowGap(){try{const sa=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;if(window.visualViewport&&window.innerHeight-visualViewport.height>120)return;document.body.classList.toggle('lowgap',sa&&innerHeight>innerWidth&&screen.height-innerHeight>20)}catch(e){}}
+lowGap();addEventListener('resize',lowGap);setTimeout(lowGap,1500);
 function markLatest(){setTimeout(reactBar,0);const ms=[...chat.querySelectorAll('.msg')];ms.forEach(m=>m.classList.remove('latest'));if(!ms.length)return;let i=ms.length-1;ms[i].classList.add('latest');if(ms[i].classList.contains('me'))return;while(i>0&&!ms[i-1].classList.contains('me')){i--;ms[i].classList.add('latest')}}
 /* THE THINKING BUBBLE (29 Dec, he: "..."): three turning dots plus words for what she's
    doing. Real work (a tool) shows its own words through thinkSay(); in between, small idle phrases change every few seconds.
@@ -1607,6 +1614,7 @@ function libUi(){const el=$('libStat');if(!el)return;const L=lib();el.textConten
 /* an empty box is only saved over real words if he says so */
 function wordsOk(k,v,name){if(!v&&!lgBlank(ledger[k])){if(!confirm('The box is empty. Really clear '+name+' on all your devices?'))return false;ledger.clr=Object.assign({},ledger.clr,{[k]:Date.now()+1})}return true}
 setTimeout(()=>{if(!$('patSave'))return;const T=$('patTx');T.value=ledger.pat||'';setInterval(()=>{if(document.activeElement!==T&&!T.dataset.d&&T.value!==(ledger.pat||''))T.value=ledger.pat||''},5000);T.oninput=()=>{T.dataset.d=1};$('patSave').onclick=()=>{const v=T.value.trim().slice(0,8000);if(!wordsOk('pat',v,'What gets me there'))return;ledger.pat=v;delete T.dataset.d;saveLedger();try{sysFresh()}catch(e){}dirBriefPush(true).catch(()=>{});toast('Saved. New scenes are built on this.')}},0);
+setTimeout(()=>{if(!$('toySave'))return;const T=$('toyTx');T.value=ledger.toyc||'';setInterval(()=>{if(document.activeElement!==T&&!T.dataset.d&&T.value!==(ledger.toyc||''))T.value=ledger.toyc||''},5000);T.oninput=()=>{T.dataset.d=1};$('toySave').onclick=()=>{const v=T.value.trim().slice(0,16000);if(!wordsOk('toyc',v,'your toy list'))return;delete T.dataset.d;ledger.toyc=v;saveLedger();toast('Saved');try{sysFresh()}catch(e){}}},0);
 setTimeout(()=>{if(!$('realSave'))return;$('realTx').value=ledger.real||'';$('realTx').oninput=()=>{$('realTx').dataset.d=1};$('realSave').onclick=()=>{const v=$('realTx').value.trim().slice(0,8000);if(!wordsOk('real',v,'your limits'))return;delete $('realTx').dataset.d;ledger.real=v;saveLedger();dirBriefPush(true).catch(()=>{});toast('Saved. The Director and Vesper now plan inside these.')}},0);
 setTimeout(()=>{if(!$('libPeek'))return;
   $('libPeek').onclick=()=>{const L=lib(),out=$('libList');if(!out.hidden){out.hidden=true;return}out.hidden=false;out.innerHTML='';Object.keys(LIB_KINDS).forEach(k=>L[k].forEach(x=>{const d=document.createElement('div');d.style.cssText='margin:0 0 10px;white-space:pre-wrap';d.textContent=libTxt(k,x);
@@ -2233,7 +2241,7 @@ setTimeout(()=>{if(compOn()&&!store.get('oldRetired'))oldRetire(Date.now());oldM
    the night check uses them as evidence for lessons about her voice. */
 const REACTS=[['🔥','hot, more like this'],['😈','love that wickedness'],['😂','made me laugh'],['😐','meh, flat'],['🙄','off, not you, cringe'],['✨','good because it was new']];
 function reactBar(){try{const old=$('reactBar');if(old)old.remove();const els=[...chat.querySelectorAll('.msg.them:not(.typing)')];const last=els[els.length-1];
-  if(!last)return;
+  const all=chat.querySelectorAll('.msg:not(.typing)');if(!last||all[all.length-1]!==last)return;   /* he has answered: nothing to rate */
   const m=[...history].reverse().find(x=>!x.hide&&x.who!=='me');if(!m)return;
   const bar=document.createElement('div');bar.id='reactBar';
   REACTS.forEach(([e,t])=>{const b=document.createElement('button');b.textContent=e;b.title=t;b.setAttribute('aria-label',t);if(m.r===e)b.classList.add('on');
@@ -2242,6 +2250,8 @@ function reactBar(){try{const old=$('reactBar');if(old)old.remove();const els=[.
       history.push({who:'me',hide:true,text:'[The app: {{N}} reacted '+e+' ('+t+') to your last message. '+(nw?'The Coyote was at '+nw+', so it covers the whole moment: your words AND what he felt. '+(good?(e==='✨'?'He liked it because it was new.':'He liked it.'):bad?'It wasn\u2019t working for him.':''):'Take it as feedback on how you talk.')+' Don\u2019t make a speech about it.]',at:Date.now()});saveHistory();try{act('react',e+' '+t)}catch(x){}toast(e)};
     bar.appendChild(b)});
   const nearEnd=chat.scrollHeight-chat.scrollTop-chat.clientHeight<160;last.after(bar);if(nearEnd)chat.scrollTop=chat.scrollHeight}catch(e){}}
+
+setInterval(()=>{if(document.hidden)return;const b=$('reactBar'),all=chat.querySelectorAll('.msg:not(.typing)'),z=all[all.length-1],want=!!(z&&z.classList.contains('them'));if(want?!b||b.previousElementSibling!==z:!!b)reactBar()},1200);
 
 /* THE TAB (stage 2 of the 15 Dec plan, built 28 Dec). Two kinds of unfinished business, kept fair:
    - "Can't, life": real life got in the way (wife home, daughter about, work). Never punished: it goes back on the list as a REDO, free.
@@ -2479,7 +2489,19 @@ function saveHow(a){const tool=String(a.tool||'').trim().slice(0,40),t=String(a.
   const rp=Math.round(+a.replace||0),mine=howL().filter(x=>nm(x.tool)===nm(tool));let L=howL();if(rp&&!mine[rp-1])return 'Not saved: '+tool+' has no lesson '+rp+'. It has '+mine.length+'.';if(rp)L=L.filter(x=>x!==mine[rp-1]);else if(t.length<8)return 'Not saved: too short.';
   if(t)L=L.concat([{id:Date.now().toString(36),tool,t,at:Date.now()}]);ledger.how=L.slice(-40);saveLedger();liveUi();sysFresh();try{note('\u{1F6E0}\uFE0F Learned: '+tool+(t?': '+t:' (lesson removed)'))}catch(e){}
   return 'Saved for good. Lessons for '+tool+' now: '+(howL().filter(x=>nm(x.tool)===nm(tool)).map((x,i)=>(i+1)+') '+x.t).join(' ')||'none')+'.'}
-function memPrompt(){return memPrompt0()+howText()+liveText()}
+/* HIS TOYS (1 Jan): his own descriptions, private (ledger.toyc), never in this public file. She always sees one line per toy; the whole card
+   only opens when it comes up in the chat or she asks for it. Written as: rules first, then "## Name", "short: ...", "words: ...", the card. */
+let toyOpen={};
+function toyCards(){const out={rules:'',L:[]};String(ledger.toyc||'').replace(/\r/g,'').split(/\n(?=## )|^(?=## )/).forEach(b=>{b=b.trim();if(!b)return;if(!b.startsWith('## ')){out.rules+=(out.rules?'\n':'')+b;return}
+  const L=b.split('\n'),c={n:L[0].slice(3).trim(),s:'',k:[],t:''};c.t=L.slice(1).filter(l=>{let m=l.match(/^short:\s*(.*)$/i);if(m){c.s=m[1].trim();return false}m=l.match(/^words:\s*(.*)$/i);if(m){c.k=m[1].toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);return false}return true}).join('\n').trim();if(!c.k.length)c.k=[c.n.toLowerCase()];out.L.push(c)});return out}
+function toyIdx(){const c=toyCards();if(!c.L.length)return '';return '\n\nHIS TOYS AND THINGS (this is all he has; one line each, the full card opens by itself when it comes up, or ask with toy_card before you build anything on one):\n'+(c.rules?c.rules+'\n':'')+c.L.map(x=>'- '+x.n+(x.s?': '+x.s:'')).join('\n')}
+function toyHit(c,tx){return c.k.some(w=>new RegExp('(^|[^a-z0-9])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(e?s)?($|[^a-z0-9])','i').test(tx))}
+function toyOpenText(){const c=toyCards();if(!c.L.length)return '';const now=Date.now(),H=history.filter(m=>!m.hide&&m.text).slice(-6).reverse(),pick=[];
+  c.L.forEach(x=>{if(toyOpen[x.n]>now-1800000)pick.push(x)});H.forEach(m=>c.L.forEach(x=>{if(pick.length<4&&!pick.includes(x)&&toyHit(x,m.text))pick.push(x)}));
+  return pick.length?'\n\nTOY CARDS OPEN NOW (his own facts; use what fits, don\u2019t recite them):\n'+pick.slice(0,5).map(x=>'## '+x.n+'\n'+x.t).join('\n'):''}
+function toyCardTool(a){const c=toyCards(),q=(Array.isArray(a.names)?a.names:[a.names]).map(x=>String(x||'').toLowerCase().trim()).filter(Boolean).slice(0,4);if(!q.length)return 'Say which toys.';
+  return q.map(n=>{const x=c.L.find(y=>y.n.toLowerCase()===n)||c.L.find(y=>y.n.toLowerCase().includes(n)||toyHit(y,n));if(!x)return 'No card for \u201C'+n+'\u201D: it isn\u2019t on his list, so don\u2019t assume he has it.';toyOpen[x.n]=Date.now();return '## '+x.n+'\n'+x.t}).join('\n\n')}
+function memPrompt(){return memPrompt0()+toyIdx()+howText()+liveText()}
 function memPrompt0(){if(compOn())return compPrompt();let t='';
   if(adaMem.trim())t+='\n\nABOUT {{NN}} (his saved profile; facts about him are useful, but if anything here about how to run things clashes with YOUR RULES, YOUR RULES win):\n'+adaMem.trim();
   if(notes.length)t+='\n\nYOUR NOTES (medium-term memory, oldest first; a note that keeps coming back on 3 different days (you save it again or use it, call used_note; once a day counts at most) becomes permanent; one not used for a month fades). Notes can go out of date: {{N}}\u2019s latest messages and your current instructions always win over a note. If a note is wrong, out of date, or stops you doing what he wants now, remove it with forget_note (and add a corrected one if needed). Notes marked (until a date) are temporary facts; they disappear by themselves after that date:\n'+notes.map((n,i)=>n.u&&n.u<new Date().toLocaleDateString('en-CA')?'':'- #'+(i+1)+' '+n.d+(n.u?' (until '+n.u+')':'')+': '+n.t).filter(Boolean).join('\n');
@@ -3189,7 +3211,7 @@ const DEFAULT_LEDGER={tasks:[],perm:null,at:0};
    device could wipe limits, ratings and tracks on the other. Now each part carries the time IT last changed (ledger.ft) and the newest
    change to each part wins; logs are joined; his own words are never replaced by an empty box unless he clears it. Same functions in
    helper/ledger.js: change both. */
-const LG_META = ["at", "ft", "clr"], LG_LOG = { coyfb: 160, reacts: 80, scenes: 60, fb: 60, judged: 40, finHist: 12 }, LG_WORDS = ["real", "pat"], LG_MADE = ["comp", "tracks", "ints", "lib", "tab", "live", "how"];
+const LG_META = ["at", "ft", "clr"], LG_LOG = { coyfb: 160, reacts: 80, scenes: 60, fb: 60, judged: 40, finHist: 12 }, LG_WORDS = ["real", "pat", "toyc"], LG_MADE = ["comp", "tracks", "ints", "lib", "tab", "live", "how"];
 function lgJ(v) { return v === undefined ? "" : JSON.stringify(v); }
 function lgBlank(v) { if (v === null || v === undefined || v === "" || v === false || v === 0) return true; if (typeof v === "object") return Object.values(v).every(lgBlank); return typeof v === "string" ? !v.trim() : false; }
 function lgAt(v) { let m = 0; if (v && typeof v === "object") for (const k in v) { const x = v[k]; if (x && typeof x === "object") m = Math.max(m, lgAt(x)); else if ((k === "at" || k === "set" || k === "id") && +x > 1e12 && +x < 1e13) m = Math.max(m, +x); } return m; }
@@ -3402,6 +3424,7 @@ async function runTool(name,a){
   if(name==='cancel_photo_check'){if(!check)return 'There was no photo check to cancel.';clearCheck();return 'Photo check cancelled.'}
   if(name==='coyote_setup'){const st={a:String(a.a||'').slice(0,80)||'nothing',b:String(a.b||'').slice(0,80)||'nothing',at:Date.now()};store.set('coySetup',st);store.set('coyHw',null);store.set('coyComf',null);store.set('coyPk',null);logToy('Coyote setup: A = '+st.a+', B = '+st.b);return 'Recorded for this session: A = '+st.a+', B = '+st.b+'. Start at level 1.'}
   if(name==='script')return await spTool(a);
+  if(name==='toy_card')return toyCardTool(a);
   if(name==='estim'&&!a._drv&&spOn()){if(a.action==='stop'||a.action==='pause'){await estimSend({action:'stop'});return 'Everything is at 0. The written session waits.'}return 'Nothing ran: a written session is on hold and the app keeps the Coyote at 0. Use the script tool (carry_on) when he is ready.'}
   if(name==='estim'){const DRV=!!a._drv;if(DRV){a=Object.assign({},a);delete a._drv}else if(dv()){const D=dv();if(a.action==='stop')dvEnd('you stopped the Coyote',true);else if(a.action==='pause'||a.action==='resume'){D.pause=a.action==='pause';dvSave(D)}else if(a.action==='set'&&a[D.main]!=null&&D.ph==='climb'){D.off=dvC(Math.round(+a[D.main]||0)-dvLevel(D,Date.now()),-30,8);D.hold=Date.now()+60000;D.sur=null;dvNote(D,'you took over');dvSave(D)}else if(a.action==='spank'){D.busy=Date.now()+(Math.min(30,+a.count||5)*(+a.gap||2)+2)*1000;dvSave(D)}}
    if(locked)return 'Nothing ran: VOIDLOCK is active.';if(!store.get('estimOn',false))return 'Nothing ran: {{N}} hasn\u2019t switched on Coyote control in his settings.';
@@ -3565,7 +3588,7 @@ async function askGrok0(extra,fast,dx){
   const lean=!tr; /* one rulebook (28 Dec): the core + playbooks; the setting only decides whether every playbook is open */
   if(lean){pbOpen=leanMode?pbAuto(extra):new Set(Object.keys(PB));dxParts(dx);msgs[0].content=leanSys()+pbText(pbOpen);dxP=null;upSys(wakeSys());dxP=dx&&dx.parts}
   else if(!tr)upSys(msgs[0].content);
-  if(lean)msgs[0].content+=D('Situation board',sitText())+D('Her current plan',planText())+D('Tasks and permissions (ledger)',ledgerText())+D('The tab',tabText())+D('Lessons',lessonsText())+D('Vault',vaultText())+D('His real limits',realText())+D('Today',todayText())+D('Written session waiting',spTease())+D('Courses',courseText())+D('Interview',intText())+D('Interest tracks',trackText())+D('How his body works',fundText())+D('Scene',sceneText())+D('Time and gaps',nowText())+D('Voice',voiceText())+D('Booked session',bkText(km))+D('Key moment',chatKeyText(km))+'\n'+D('Cage record',cageText())+D('Seal',sealText());
+  if(lean)msgs[0].content+=D('Situation board',sitText())+D('Her current plan',planText())+D('Tasks and permissions (ledger)',ledgerText())+D('The tab',tabText())+D('Lessons',lessonsText())+D('Vault',vaultText())+D('His real limits',realText())+D('Today',todayText())+D('Toy cards open',toyOpenText())+D('Written session waiting',spTease())+D('Courses',courseText())+D('Interview',intText())+D('Interest tracks',trackText())+D('How his body works',fundText())+D('Scene',sceneText())+D('Time and gaps',nowText())+D('Voice',voiceText())+D('Booked session',bkText(km))+D('Key moment',chatKeyText(km))+'\n'+D('Cage record',cageText())+D('Seal',sealText());
   else msgs[0].content+=(tr?'':D('Situation board',sitText())+D('Training levels',trainText())+D('Her current plan',planText())+D('Tasks and permissions (ledger)',ledgerText())+D('The tab',tabText())+D('Lessons',lessonsText())+D('Vault',vaultText())+D('Growth: goal, experiment, lessons learned',growthTxt)+D('Notebook index',notebookTxt)+D('What\u2019s new',newsTxt)+D('His real limits',realText())+D('Today',todayText())+D('Courses',courseText())+D('Interview',intText())+D('Interest tracks',trackText())+D('Scene',sceneText()))+D('Time and gaps',nowText())+D('Voice',voiceText())+(tr?'':D('Booked session',bkText(km))+D('Key moment',chatKeyText(km)))+'\n'+D('Cage record',cageText())+D('Breathing monitor',bmText())+D('Seal',sealText());
   dxP=null;if(extra)msgs.push(extra);dxSent(dx,msgs,lean);
   let useTools=true;
@@ -4475,6 +4498,7 @@ async function spBook(a){if(!syncOn())return 'Not booked: this device isn\u2019t
   let d;try{d=await spCall('/book',{start:st,end:en,eve,am})}catch(x){return 'Not booked: couldn\u2019t reach the helper.'}if(d.error)return 'Not booked: '+d.error;spMeta=d;store.set('spTold',{});spUi();spTell();
   return 'Booked: '+stamp(st)+' to '+hhmm(en)+'. You have picked a written session that fits (the app holds it; you don\u2019t know its name and must not guess). His list of things to get ready appears '+(eve<=now+60000?'now':'at '+hhmm(eve)+' on '+new Date(eve).toLocaleDateString('en-AU',{weekday:'long'}))+' with one plain notification; you never say what anything is for. Tell him in a line or two that he\u2019s yours then, and nothing more.'}
 /* her side */
+TOOLS.push({type:'function',function:{name:'toy_card',description:'Open the full card of up to 4 of his toys or things: what it is, how it feels to him, how long it takes, what it can be used for. Use it before you plan or order anything with one.',parameters:{type:'object',properties:{names:{type:'array',items:{type:'string'}}},required:['names']}}});
 TOOLS.push({type:'function',function:{name:'script',description:'Your written sessions, which the app performs in your voice. book: he tells you he has time alone coming up (e.g. tomorrow 7 till 10): give day, start and end; use this, not book_session, for a private session with the Coyote. unbook: it\u2019s off. ONLY while one is ON HOLD: carry_on (go back in a little before where it stopped; without_plug true if the plug stays out for good; clip_minutes to change how long this clip runs), skip (leave out the rest of this part), finish_live (drop the script, you run the rest yourself), end (over for today).',parameters:{type:'object',properties:{action:{type:'string',enum:['book','unbook','carry_on','skip','finish_live','end']},day:{type:'string',description:'today, tomorrow, a weekday name, or YYYY-MM-DD; up to a week ahead'},start:{type:'string',description:'24-hour HH:MM'},end:{type:'string',description:'24-hour HH:MM'},without_plug:{type:'boolean'},clip_minutes:{type:'number'}},required:['action']}}});
 async function spTool(a){const k=a.action;if(k==='book')return await spBook(a);if(k==='unbook'){try{spMeta=await spCall('/cancel',{});spUi();spKitBar();return 'Cancelled.'}catch(e){return 'Couldn\u2019t reach the helper.'}}
   const s=SP();if(!s||s.st!=='hold')return 'Nothing ran: no script is on hold.';
@@ -4498,7 +4522,7 @@ function doorUi(){const D=doorD||{},S=D.sug||[],n=S.length,tm=t=>new Date(t).toL
   $('doorStat').textContent=!syncOn()?'Connect this device to the helper first.':!doorD?'':(D.on?'ON until '+tm(D.until)+'.':'Off: Claude can\u2019t see anything.')+((D.read||[]).length?' Last read: '+D.read.slice(0,3).map(x=>doorBit(x.w)+' ('+tm(x.at)+')').join(', ')+'.':'');
   const q=$('doorSee');q.hidden=!n;q.textContent='See '+n+' suggestion'+(n===1?'':'s');
   const ok=n&&Date.now()>doorHush&&sitLevel()!=='beside'&&!dv()&&!run()&&!vPl&&!halted()&&!spOn(),b=$('doorBar');b.hidden=!ok;b.style.display=ok?'flex':'none';$('doorBarT').textContent=n+' suggestion'+(n===1?'':'s')+' from Claude'}
-const doorNow=f=>f==='real'?ledger.real||'':f==='pat'?ledger.pat||'':f==='coy'?store.get('coyoteNote','')||'':comp()[f]||'';
+const doorNow=f=>f==='real'?ledger.real||'':f==='pat'?ledger.pat||'':f==='toyc'?ledger.toyc||'':f==='coy'?store.get('coyoteNote','')||'':comp()[f]||'';
 function doorShow(){const s=((doorD||{}).sug||[])[0],P=$('doorPage');if(!s){P.hidden=true;P.style.display='none';return}
   const B=$('doorBody'),add=(t,c)=>{const e=document.createElement('div');e.textContent=t;e.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 12px;'+(c||'');B.appendChild(e);return e};B.innerHTML='';B.dataset.id=s.id;$('doorT').textContent=s.title;
   if(s.why)add('Why: '+s.why,'opacity:.75');$('doorYes').disabled=false;
@@ -4510,6 +4534,7 @@ function doorShow(){const s=((doorD||{}).sug||[])[0],P=$('doorPage');if(!s){P.hi
   B.scrollTop=0;P.hidden=false;P.style.display='flex'}
 async function doorDo(s){if(s.kind==='script'){setTimeout(spSync,2500);return}if(s.kind==='drop'){for(const x of s.items)libSet((await libPost('/lib/drop',{id:x.id})).lib);libUi();return}
   const f=s.field,v=s.text;if(f==='real'||f==='pat'){ledger[f]=v;const T=$(f==='real'?'realTx':'patTx');T.value=v;delete T.dataset.d;saveLedger()}
+  else if(f==='toyc'){ledger.toyc=v;const T=$('toyTx');T.value=v;delete T.dataset.d;saveLedger()}
   else if(f==='coy'){store.set('coyoteNote',v.slice(0,8000));store.set('coyAt',Date.now());$('coyNote').value=v;toysTouch();coyNoteShow()}
   else{ledger.comp=Object.assign({},comp(),{[f]:v,at:Date.now()});saveLedger();compUI()}
   try{sysFresh()}catch(e){}dirBriefPush(true).catch(()=>{})}
@@ -4521,7 +4546,7 @@ const doorPoll=()=>{if(syncOn()&&!document.hidden)doorCall('').catch(()=>{})};se
 setInterval(()=>{if(doorD&&(doorD.on||(doorD.sug||[]).length))doorPoll()},45000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(doorPoll,1500)});
 /* FULL-PAGE WRITING (30 Dec, he asked): a tap on a text box opens it over the whole screen, like his Coyote notes. The small box stays as
    the preview and keeps its own saving code: Save here fills it and presses its own Save button. A draft survives the app being closed. */
-const BIG={persona:['Her character'],purposeTx:['Her purpose','purposeSave'],goalTx:['Growth goal','goalSave'],adaMem:['What she knows about you'],compWorld:['Your world'],compTastes:['Your tastes'],memFeed:['Paste for her to read',null,1],bankIn:['Task ideas',null,1],realTx:['My limits','realSave',0,8000],patTx:['What gets me there','patSave',0,8000]};
+const BIG={persona:['Her character'],purposeTx:['Her purpose','purposeSave'],goalTx:['Growth goal','goalSave'],adaMem:['What she knows about you'],compWorld:['Your world'],compTastes:['Your tastes'],memFeed:['Paste for her to read',null,1],bankIn:['Task ideas',null,1],realTx:['My limits','realSave',0,8000],patTx:['What gets me there','patSave',0,8000],toyTx:['My toys','toySave',0,16000]};
 let bigT=null,bigWas='';
 const bigKey=t=>t.id||'',bigIs=t=>t&&t.tagName==='TEXTAREA'&&(BIG[t.id]||(t.closest&&t.closest('#bankList')));
 function bigFit(){const P=$('bigPage'),v=window.visualViewport;if(P.hidden||!v)return;P.style.height=v.height+'px';P.style.top=v.offsetTop+'px'}

@@ -1,7 +1,7 @@
 // The shared bundle (limits, What gets me there, ratings, tracks, tasks...) merged PART BY PART (30 Dec 2026).
 // Before, whichever device saved last replaced the whole bundle, so a tablet with an old copy wiped newer words on the phone.
 // The same functions are in index.html: change both.
-const LG_META = ["at", "ft", "clr"], LG_LOG = { coyfb: 160, reacts: 80, scenes: 60, fb: 60, judged: 40, finHist: 12 }, LG_WORDS = ["real", "pat"], LG_MADE = ["comp", "tracks", "ints", "lib", "tab", "live", "how"];
+const LG_META = ["at", "ft", "clr"], LG_LOG = { coyfb: 160, reacts: 80, scenes: 60, fb: 60, judged: 40, finHist: 12 }, LG_WORDS = ["real", "pat", "toyc"], LG_MADE = ["comp", "tracks", "ints", "lib", "tab", "live", "how"];
 function lgJ(v) { return v === undefined ? "" : JSON.stringify(v); }
 function lgBlank(v) { if (v === null || v === undefined || v === "" || v === false || v === 0) return true; if (typeof v === "object") return Object.values(v).every(lgBlank); return typeof v === "string" ? !v.trim() : false; }
 function lgAt(v) { let m = 0; if (v && typeof v === "object") for (const k in v) { const x = v[k]; if (x && typeof x === "object") m = Math.max(m, lgAt(x)); else if ((k === "at" || k === "set" || k === "id") && +x > 1e12 && +x < 1e13) m = Math.max(m, +x); } return m; }

@@ -9,10 +9,10 @@ import { GLM, GLM_HOSTS } from "./ai.js";
 import { addGrok, ticks } from "./money.js";
 import { tidyScript, saveScript } from "./play.js";
 const DOOR_HASH = "dced60adb34c98572140200e465511d07d109be18e7ce86bf03b1e537cbffcaa";
-const DAY = 24 * 3600000, FIELDS = { real: "My limits", pat: "What gets me there", world: "Your world", tastes: "Your tastes", coy: "My Coyote notes" };
+const DAY = 24 * 3600000, FIELDS = { real: "My limits", pat: "What gets me there", world: "Your world", tastes: "Your tastes", coy: "My Coyote notes", toyc: "My toys" };
 const state = async env => (await env.STORE.get("door", "json")) || {}, sugs = async env => (await env.STORE.get("doorsug", "json")) || [];
 const isOn = d => +d.until > Date.now();
-const words = c => { const L = c.ledger || {}, m = L.comp || {}; return { real: String(L.real || ""), pat: String(L.pat || ""), world: String(m.world || ""), tastes: String(m.tastes || ""), coy: String((c.toys || {}).coy || "") }; };
+const words = c => { const L = c.ledger || {}, m = L.comp || {}; return { real: String(L.real || ""), pat: String(L.pat || ""), toyc: String(L.toyc || ""), world: String(m.world || ""), tastes: String(m.tastes || ""), coy: String((c.toys || {}).coy || "") }; };
 // anything that could be a one-time code or a key is blanked out of the activity list
 const hide = t => { t = String(t || "").replace(/[A-Za-z0-9_-]{24,}/g, "[hidden]"); return /\b(box|safe|lock|code|codes|pin|seal|passcode)\b/i.test(t) ? t.replace(/\d{4,}/g, "[hidden]") : t; };
 const READ = {
@@ -67,7 +67,7 @@ export async function doorOut(path, req, env, reply, ctx) {
     let s;
     if (b.kind === "text" && Object.hasOwn(FIELDS, b.field)) {
       const t = String(b.text || "").trim(); if (!t) return reply({ error: "an empty text can't be suggested" }, 400);
-      if (t.length > 8000) return reply({ error: "too long: " + t.length + " of 8000" }, 400);
+      const most = b.field === "toyc" ? 16000 : 8000; if (t.length > most) return reply({ error: "too long: " + t.length + " of " + most }, 400);
       s = { kind: "text", field: b.field, title: FIELDS[b.field], text: t, old: words((await env.STORE.get("chat", "json")) || {})[b.field] };
     } else if (b.kind === "drop" && Array.isArray(b.ids)) {
       const L = await getLib(env), all = Object.keys(L).filter(k => Array.isArray(L[k])).flatMap(k => L[k]), ids = [...new Set(b.ids.map(String))], hit = ids.map(i => all.find(x => String(x.id) === i));
