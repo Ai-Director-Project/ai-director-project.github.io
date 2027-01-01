@@ -865,6 +865,7 @@ const GLM_MODEL='z-ai/glm-5.4';
 /* only hosts whose terms don't bar adult content (checked 9 Dec): never Z.ai's own servers */
 const GLM_HOSTS={only:['primeintellect','baseten'],allow_fallbacks:false};
 let orKey=store.get('orKey',''),brain=store.get('brain','grok'),helperOr=store.get('helperOr',false);
+function glmReady(){return /^sk-or-/.test(orKey)||(helperOr&&typeof syncOn==='function'&&syncOn())}
 function useGLM(){return brain!=='grok'&&(/^sk-or-/.test(orKey)||(helperOr&&typeof syncOn==='function'&&syncOn()))}
 /* a reply is unusable if empty or garbled (looping sentences, stray Chinese/Cyrillic, runaway length) */
 function aiGarbled(t){t=String(t||'');if(/[\u3000-\u9fff\u0400-\u04ff]/.test(t))return true;if(t.length>3500)return true;const c={};let rep=0;t.split(/[.!?\n]+/).map(x=>x.trim().toLowerCase()).filter(x=>x.length>6).forEach(x=>{c[x]=(c[x]||0)+1;if(c[x]>1)rep++});return rep>=3}
@@ -940,8 +941,27 @@ function nmFind(){const c=ledger.comp||{},t=[c.world,c.tastes].concat(notes.map(
 function nmUi(){if($('nmIn')&&document.activeElement!==$('nmIn'))$('nmIn').value=(ledger.nm||{}).n||'';if($('nmFam')&&document.activeElement!==$('nmFam'))$('nmFam').value=(ledger.nm||{}).f||''}
 setTimeout(()=>{try{if(!(ledger.nm||{}).n){const n=nmFind();if(n){ledger.nm={n,f:(ledger.nm||{}).f||'',at:Date.now()};saveLedger();try{sysFresh()}catch(e){}}}nmUi();$('nmSave').onclick=()=>{ledger.nm={n:nmClean($('nmIn').value).slice(0,40),f:nmClean($('nmFam').value).slice(0,200),at:Date.now()};saveLedger();nmUi();try{sysFresh()}catch(e){}toast('Saved')}}catch(e){}},7000);
 async function aiChat(url,opts){if(opts&&typeof opts.body==='string')opts.body=nmFill(opts.body);const c=dxBegin(opts);try{const r=await aiChat0(url,opts);dxEnd(c,r);grokCost(r);return r}catch(e){dxEnd(c,null,e);throw e}}
+/* 1 Jan 2027: the backup works both ways. When Grok refuses because its credit has run out, GLM answers instead. GLM can't see pictures,
+   so in the chat a picture becomes a plain line saying so; helpers that need to see one (judge, vault) still fail honestly. */
+const GROK_TOP={url:'https://console.x.ai',label:'Tap here to top up \u2192'};
+const isPic=c=>!!c&&(c.type==='image_url'||!!c.image_url);
+const hasPic=b=>!!b&&Array.isArray(b.messages)&&b.messages.some(m=>Array.isArray(m.content)&&m.content.some(isPic));
+async function grokBroke(r){if(!r||r.ok||![400,401,402,403,429].includes(r.status))return false;if(r.status===402)return true;
+  try{return /credits?\b|spending limit|balance|billing|payment/i.test(await r.clone().text())}catch(e){return false}}
+function grokOut(){const l=+store.get('grokOutAt',0);if(Date.now()-l<3*3600000)return;store.set('grokOutAt',Date.now());note('Grok has run out of credit, so GLM is answering for now. She can\u2019t see photos until you top up.',GROK_TOP)}
 async function aiChat0(url,opts){
-  if(!useGLM())return fetch(url,opts);
+  const r=await aiChat1(url,opts,false);if(r.ok||!glmReady())return r;
+  let b=null;try{b=JSON.parse(opts.body)}catch(e){return r}
+  const pic=hasPic(b);if(useGLM()&&!pic)return r;            /* GLM has already been tried */
+  if(!await grokBroke(r))return r;
+  if(pic){if(opts.dxk)return r;
+    b.messages=b.messages.map(m=>Array.isArray(m.content)?Object.assign({},m,{content:m.content.map(c=>isPic(c)?'[A photo was sent here, but you can NOT see photos right now because Grok is out of credit. Say so plainly. Never guess what is in it, and never pass or fail a photo check on it.]':String((c&&c.text)||'')).filter(Boolean).join('\n')}):m)}
+  const g=await aiChat1(url,Object.assign({},opts,{body:JSON.stringify(b)}),true);
+  if(!g.ok)return r;
+  try{grokOut();act('error','Grok is out of credit, GLM answered instead')}catch(e){}
+  return g}
+async function aiChat1(url,opts,force){
+  if(!force&&!useGLM())return fetch(url,opts);
   let b;try{b=JSON.parse(opts.body)}catch(e){return fetch(url,opts)}
   /* 29 Dec: GLM here reads text only; a request with a picture got error 400 and fell back to Grok anyway. Send those straight to Grok. */
   if(apiKey&&Array.isArray(b.messages)&&b.messages.some(m=>Array.isArray(m.content)&&m.content.some(c=>c&&(c.type==='image_url'||c.image_url))))return fetch(url,opts);
@@ -967,6 +987,8 @@ async function aiChat0(url,opts){
         why='empty or garbled reply'+(j&&j.provider?' from '+j.provider:'')}
       else{why='error '+r.status;try{const tx=await r.text();if(tx)why+=': '+tx.replace(/\s+/g,' ').slice(0,200)}catch(e){}if(r.status!==429&&r.status<500)break}}
     catch(e){if(opts.signal&&opts.signal.aborted)throw e;why=(e&&e.name==='AbortError')?'too slow':'no connection';if(why==='too slow')break}}
+  if(force){try{act('error','Grok is out of credit and GLM failed too ('+why+')')}catch(e){}
+    return new Response(JSON.stringify({error:'GLM failed: '+why}),{status:503,headers:{'Content-Type':'application/json'}})}
   try{act('error','GLM failed ('+why+')'+(apiKey?', Grok answered instead':''))}catch(e){}
   const noCr=/^error 402/.test(why);if(noCr)try{creditOut()}catch(e){}
   if(!think&&!noCr)try{toast(apiKey?'GLM was '+(why==='too slow'?'slow':'unavailable')+', so Grok answered this one':'GLM is unavailable right now')}catch(e){}
@@ -4696,7 +4718,7 @@ $('keyShow').onclick=()=>{const i=$('apiKey');const sh=i.type==='password';i.typ
 $('keyCopy').onclick=async()=>{if(!apiKey){toast('No key saved yet');return}try{await navigator.clipboard.writeText(apiKey);toast('Key copied')}catch(e){const i=$('apiKey');i.type='text';$('keyShow').textContent='Hide';i.focus();i.select();toast('Tap and hold the key, then Copy')}};
 $('apiKey').value=apiKey;/* her brain settings (9 Dec) */
 function brainShow(){const el=$('brainStat');if(!el)return;$('brainSel').value=brain;$('orKey').value=orKey;
-  el.textContent=brain==='grok'?'Grok is her brain on every device. Switch back to GLM any time.':(/^sk-or-/.test(orKey)?'GLM is her brain. Key saved on this device and shared with your other devices. If GLM ever fails, Grok answers instead.':(helperOr&&syncOn()?'GLM is her brain, using the key from your other device. Nothing to paste here.':'Paste your OpenRouter key once and GLM becomes her brain. Until then she uses Grok.'))}
+  el.textContent=brain==='grok'?'Grok is her brain on every device. Switch back to GLM any time.'+(glmReady()?' If Grok\u2019s credit runs out, GLM answers instead.':''):(/^sk-or-/.test(orKey)?'GLM is her brain. Key saved on this device and shared with your other devices. If GLM ever fails, Grok answers instead.':(helperOr&&syncOn()?'GLM is her brain, using the key from your other device. Nothing to paste here.':'Paste your OpenRouter key once and GLM becomes her brain. Until then she uses Grok.'))}
 let orT=null;function orSoon(){if(!syncOn())return;clearTimeout(orT);orT=setTimeout(async()=>{try{
   if(/^sk-or-/.test(orKey)){const r=await fetch(HELPER+'/orkey',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({key:orKey})});if(r.ok){helperOr=true;store.set('helperOr',true)}}
   await fetch(HELPER+'/brain',{method:'PUT',headers:{'Content-Type':'application/json','X-Code':syncCode},body:JSON.stringify({brain})});brainShow()}catch(e){}},2000)}

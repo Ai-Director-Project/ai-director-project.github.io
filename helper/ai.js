@@ -47,29 +47,45 @@ const usable = d => {
 // OpenRouter says the credit has run out: money.js tells he (noted at most every 10 minutes)
 async function out402(env) { try { if (Date.now() - (+(await env.STORE.get("or402")) || 0) > 600000) await env.STORE.put("or402", String(Date.now())); } catch (e) { } }
 
+// one GLM answer (two tries), or null if it couldn't give a usable one
+async function tryGlm(info, env, body, think, opts) {
+  const gb = JSON.stringify(toGlm(body, think));
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await fetch(OR_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + info.or, "X-Title": "Planner" }, body: gb });
+      if (r.ok) {
+        const d = await r.json().catch(() => null);
+        if (opts.raw ? !!(d && d.choices && d.choices[0] && String(d.choices[0].message && d.choices[0].message.content || "").trim()) : usable(d)) {
+          const m = d.choices[0].message; delete m.reasoning; delete m.reasoning_details;
+          return new Response(JSON.stringify(d), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+      } else { if (r.status === 402) await out402(env); if (r.status !== 429 && r.status < 500) break; }
+    } catch (e) { }
+  }
+  return null;
+}
+// Grok refused because its credit has run out (not a wrong key or a plain "slow down")
+async function grokBroke(r) {
+  if (r.ok || ![400, 401, 402, 403, 429].includes(r.status)) return false;
+  if (r.status === 402) return true;
+  try { return /credits?\b|spending limit|balance|billing|payment/i.test(await r.clone().text()); } catch (e) { return false; }
+}
+
 // Returns a fetch Response. Tries GLM (with one retry if it comes back empty), then Grok if GLM fails.
+// 1 Jan 2027: with Grok as her brain it works the other way too: if Grok's credit has run out, GLM answers (never for pictures, which it can't see).
 // opts.raw: long structured replies (the Director's scenes) skip the garbled check, which would reject anything over 3,500 characters
 export async function aiChat(env, xaiKey, body, think, opts = {}) {
   body = JSON.parse(await fill(env, JSON.stringify(body)));
   const info = await brainInfo(env);
   if (info.glm) {
-    const gb = JSON.stringify(toGlm(body, think));
-    for (let i = 0; i < 2; i++) {
-      try {
-        const r = await fetch(OR_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + info.or, "X-Title": "Planner" }, body: gb });
-        if (r.ok) {
-          const d = await r.json().catch(() => null);
-          if (opts.raw ? !!(d && d.choices && d.choices[0] && String(d.choices[0].message && d.choices[0].message.content || "").trim()) : usable(d)) {
-            const m = d.choices[0].message; delete m.reasoning; delete m.reasoning_details;
-            return new Response(JSON.stringify(d), { status: 200, headers: { "Content-Type": "application/json" } });
-          }
-        } else { if (r.status === 402) await out402(env); if (r.status !== 429 && r.status < 500) break; }
-      } catch (e) { }
-    }
+    const g = await tryGlm(info, env, body, think, opts); if (g) return g;
     if (!xaiKey) return new Response(JSON.stringify({ error: "GLM failed and no Grok key" }), { status: 502 });
   }
   const r = await fetch(XAI_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + xaiKey }, body: JSON.stringify(body) });
   if (r.ok) try { await addGrok(env, ticks(await r.clone().json())); } catch (e) { }
+  else if (!info.glm && info.or && !JSON.stringify(body).includes('"image_url"') && await grokBroke(r)) {
+    const g = await tryGlm(info, env, body, think, opts); if (g) return g;
+  }
   return r;
 }
 
