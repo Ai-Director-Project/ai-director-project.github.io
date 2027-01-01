@@ -2363,7 +2363,7 @@ function coyNotesText(){const t=String(store.get('coyoteNote','')||'').trim().sl
 function toysTouch(){toysAt=Date.now();store.set('toysAt',toysAt);try{chatSoon()}catch(e){}}
 if(!store.get('lockboxGone',false)){const i=toys.findIndex(t=>/^timed lock ?box$/i.test(t.n));if(i>=0&&toys.some(t=>/key ?safe/i.test(t.n))){toys.splice(i,1);store.set('toys',toys);toysAt=Date.now();store.set('toysAt',toysAt)}store.set('lockboxGone',true)}
 function saveToys(){store.set('toys',toys);toysTouch();renderToys()}
-function toyNotesText(){const l=toys.filter(t=>t.note&&t.note.trim()).map(t=>t.n+': '+t.note.trim().slice(0,800));
+function toyNotesText(){const K=toyCards().L,l=toys.filter(t=>t.note&&t.note.trim()&&(!K.length||K.some(k=>toyEnt(k)===t))).map(t=>t.n+': '+t.note.trim().slice(0,800));
   return (l.length?'\n- HIS NOTES ON HIS TOYS (his own words; follow them exactly, they beat your assumptions): '+l.join(' | '):'')+coyNotesText()}
 function toyRow(t){const d=document.createElement('div');d.className='toy';
     d.innerHTML='<b></b>'+(t.online&&!lovKey(t.n)?'<span class="tag">app</span>':'')+'<label><input type="checkbox" class="w"> Wearing</label>'+(t.online?'<label><input type="checkbox" class="c"> Connected</label>':'')+(t.online&&lovKey(t.n)?'<label><input type="checkbox" class="dc"> Discreet OK</label><label>quiet max <input type="number" class="dm" min="1" max="20" inputmode="numeric" style="width:3.4em;font-size:16px;padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit">/20</label>':'')+'<button class="nb'+(t.note&&t.note.trim()?' has':'')+'">Notes</button><button class="x" aria-label="Remove">✕</button>';
@@ -2418,7 +2418,9 @@ function sessLabels(){
   $('sAroL').textContent=sess.aro+' of 10';
 }
 function sessPrompt(){
-  const have=toys.map(t=>t.n+(t.wear?' [wearing now]':'')+(t.online?(t.conn?' [app toy, connected]':' [app toy, not connected]'):'')).join(', ')||'none listed';
+  const K=toyCards().L,ts=t=>(t.wear?' [wearing now]':'')+(t.online?(t.conn?' [app toy, connected]':' [app toy, not connected]'):'');
+  /* the cards are the list; the older list only adds what's on or connected right now */
+  const have=K.length?'only what is in HIS TOYS AND THINGS. Right now: '+(K.map(k=>{const t=toyEnt(k),x=t?ts(t):'';return x?k.n+x:''}).filter(Boolean).join(', ')||'nothing worn or connected'):toys.map(t=>t.n+ts(t)).join(', ')||'none listed';
   return '\n\nHOW {{NN}} USES THE APP: he just chats; there are no session settings. His latest messages are the truth about how he feels and what\'s happening. Whether he\'s alone is on the SITUATION BOARD (his button); if it says not private, use AROUND THE HOUSE mode, never switch off.'+inspo()+'\n- Toys he has: '+have+'.'+toyNotesText()+toyRules()+(!leanMode&&estimReady()&&store.get('estimOn',false)?coyoteGuide():'')+playPrompt();
 }
 function sessLocked(){return !!sess.start&&(!sess.end||Date.now()<sess.end)}
