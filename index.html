@@ -459,9 +459,6 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
       <textarea id="compWorld" rows="8" class="btn" style="width:100%;box-sizing:border-box;resize:vertical;font-size:14px;line-height:1.4;text-align:left"></textarea>
       <p class="empty" style="margin:8px 0 4px">Your tastes: what works for you.</p>
       <textarea id="compTastes" rows="8" class="btn" style="width:100%;box-sizing:border-box;resize:vertical;font-size:14px;line-height:1.4;text-align:left"></textarea>
-      <p style="margin:12px 0 4px"><b>My toys</b><br><span class="empty">One card each. She always sees the short line, and the whole card when that toy comes up.</span></p>
-      <textarea id="toyTx" rows="8" class="btn" style="width:100%;box-sizing:border-box;resize:vertical;font-size:14px;line-height:1.4;text-align:left"></textarea>
-      <div class="row" style="margin:6px 0 0"><button class="btn primary" id="toySave">Save</button></div>
       <p class="empty" style="margin-top:6px">Shared between your phone and tablet. Her notes from before 15 Dec are no longer shown to her (they're kept below as a backup).</p>
     </section>
 
@@ -726,6 +723,15 @@ body.plain .void::after{content:"Stop everything";font-size:13px;letter-spacing:
       </div>
     </div>
     <div id="paneT">
+    <section id="toyCardSec">
+      <h3>Your toy cards</h3>
+      <p class="empty" style="margin:0 0 8px">What Vesper knows about each one. Tap a name to read it. She always sees the short line, and the whole card when that toy comes up.</p>
+      <div id="toyCardUi" style="font-size:15px;line-height:1.45"></div>
+      <details style="margin-top:10px"><summary class="btn" style="list-style:none;display:block">Change the cards ▾</summary>
+        <textarea id="toyTx" rows="8" class="btn" style="width:100%;box-sizing:border-box;resize:vertical;font-size:16px;line-height:1.4;text-align:left;margin-top:8px"></textarea>
+        <div class="row" style="margin:6px 0 0"><button class="btn primary" id="toySave">Save</button></div>
+      </details>
+    </section>
     <section>
       <h3>App toys</h3>
       <div class="row" style="margin-bottom:10px">
@@ -2366,7 +2372,12 @@ function renderToys(){
   shown.forEach(t=>L.appendChild(toyRow(t)));
 }
 $('toyFind').oninput=renderToys;
-$('toysBtn').onclick=()=>{renderToys();$('toysSheet').hidden=false};
+let toyCdOld=null;
+function toyCardUi(){const U=$('toyCardUi'),x=ledger.toyc||'';if(!U||x===toyCdOld)return;toyCdOld=x;U.textContent='';const c=toyCards();
+  const row=(n,sh,tx)=>{const d=document.createElement('details'),m=document.createElement('summary'),p=document.createElement('p');d.style.cssText='border-bottom:1px solid var(--line)';m.style.cssText='padding:10px 0;cursor:pointer';const b=document.createElement('b');b.textContent=n;m.appendChild(b);if(sh){const i=document.createElement('div');i.className='empty';i.style.margin='2px 0 0';i.textContent=sh;m.appendChild(i)}p.style.cssText='margin:0 0 12px;white-space:pre-wrap';p.textContent=tx;d.append(m,p);U.appendChild(d)};
+  c.L.forEach(k=>row(k.n,k.s,k.t));if(c.rules)row('Rules and toy jobs','',c.rules);if(!x)U.innerHTML='<p class="empty">No cards yet.</p>'}
+setInterval(()=>{if(!document.hidden&&!$('toysSheet').hidden)toyCardUi()},1500);
+$('toysBtn').onclick=()=>{toyCardUi();renderToys();$('toysSheet').hidden=false};
 $('toysClose').onclick=()=>{$('toysSheet').hidden=true};
 $('toysSheet').addEventListener('click',e=>{if(e.target.id==='toysSheet')$('toysSheet').hidden=true});
 $('toyName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('toyAdd').click()}});
