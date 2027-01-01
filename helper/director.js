@@ -66,6 +66,30 @@ export function usesCheck(sc, own, kind) {
   const ok = new Set((sc.uses || []).map(u => nm(u.quote)).filter(q => q.length >= 10 && hay.includes(q)));
   return ok.size >= need ? th : th.concat(["it is generic: only " + ok.size + " real details from his own notes, tastes, interest cards, rated tasks or past scenes are used, and it needs at least " + need + ". Weave them into what happens, and list each in uses with its exact words copied from his information"]);
 }
+// things that can't be used together (his own cards, sent with the brief). Same function in index.html: change both
+export function clashCheck(sc, C) {
+  C = Array.isArray(C) ? C : []; if (!C.some(x => x.no.length)) return [];
+  const cnt = {}; C.forEach(x => x.k.forEach(w => cnt[w] = (cnt[w] || 0) + 1));
+  const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), has = (x, t) => x.k.some(w => cnt[w] === 1 && new RegExp("(^|[^a-z0-9])" + esc(w) + "(e?s)?($|[^a-z0-9])").test(t));
+  const GONE = /\b(off|out|remov\w*|without|no|not|never|instead|swap\w*|unlock\w*|away|later|put aside|key|keys)\b|n.t\b/, ON = /\b(on|in|into|inside|wear\w*|insert\w*|slid\w*|lock\w*|put\w*|push\w*|fit\w*)\b/, ALL = /\b(tak|pull|slid|slip)\w* (it|them|everything|the \w+) (off|out)\b/;
+  const worn = new Map(), bad = [];
+  (sc.beats || []).forEach((b, i) => {
+    const d = b.device || {}, used = new Map(), gone = new Set(), S = String(b.do || "").toLowerCase().replace(/[\u2018\u2019]/g, "'").split(/[.;!?\n]+/);
+    if (d.type === "toy" && d.toy) { const t = String(d.toy).toLowerCase(), x = C.find(y => y.n.toLowerCase() === t) || C.find(y => has(y, t)); if (x) used.set(x, t); }
+    S.forEach(t => { if (ALL.test(t)) worn.forEach((v, x) => gone.add(x)); C.forEach(x => { if (!has(x, t)) return; if (GONE.test(t)) gone.add(x); else { used.set(x, (used.get(x) || "") + " " + t); if (x.st && ON.test(t)) worn.set(x, t); } }); });
+    gone.forEach(x => { used.delete(x); worn.delete(x); });
+    const now = new Map([...worn, ...used]);
+    now.forEach((t, x) => x.no.forEach(n => {
+      const ca = n.toLowerCase() === "coyote a", y = ca ? null : C.find(z => z.n.toLowerCase() === n.toLowerCase());
+      if (ca ? !(d.type === "coyote" && +d.a > 0) : !(y && now.has(y))) return;
+      if (!used.size && !ca) return;
+      const all = t + " " + (ca ? S.join(" ") : now.get(y)); if (x.un.some(w => all.includes(w))) return;
+      const m = "beat " + (i + 1) + " uses " + x.n + " and " + (ca ? "the Coyote on his penis (channel A)" : y.n) + " at the same time, which is impossible. Drop one, or have him take the first one off in an earlier beat and say so";
+      if (!bad.includes(m)) bad.push(m);
+    }));
+  });
+  return bad.slice(0, 4);
+}
 const NOT = /countdown/i;   // never a scene's main idea
 
 function draw(kind, B, chat) {
@@ -202,10 +226,10 @@ export async function dueDirector(env) {
     const draft = await call(env, key, sys, userText(ing, B));
     let fin = draft;
     try { fin = await call(env, key, sys, "Here is your draft scene:\n" + JSON.stringify(draft) + "\n\n" + B.critique + "\n" + B.fmt); } catch (e) { }
-    let sc = fixScene(fin, kind, B), bad = famHit(sc).concat(arousalCheck(sc, kind), usesCheck(sc, B.own, kind));
+    let sc = fixScene(fin, kind, B), bad = famHit(sc).concat(arousalCheck(sc, kind), usesCheck(sc, B.own, kind), clashCheck(sc, B.clash));
     if (bad.length) {
       sc = fixScene(await call(env, key, sys, "This scene has these problems:\n- " + bad.join("\n- ") + "\n\nThe scene:\n" + JSON.stringify(fin) + "\n\nFix every one of these honestly (change what happens, not just the numbers) and return the whole scene.\n" + B.fmt), kind, B);
-      bad = famHit(sc).concat(arousalCheck(sc, kind), usesCheck(sc, B.own, kind)); if (bad.length) throw new Error("scene rejected: " + bad[0]);
+      bad = famHit(sc).concat(arousalCheck(sc, kind), usesCheck(sc, B.own, kind), clashCheck(sc, B.clash)); if (bad.length) throw new Error("scene rejected: " + bad[0]);
     }
     sc.ing = ing;
     L = await getLib(env); L[kind] = (L[kind] || []).concat([sc]); await env.STORE.put("lib", JSON.stringify(L));
@@ -232,7 +256,7 @@ export async function dirRoute(path, req, env, reply) {
   if (path === "/dir/brief" && req.method === "POST") {
     const b = await req.json().catch(() => ({}));
     if (!b || typeof b.brief !== "string" || !b.kinds) return reply({ error: "bad brief" }, 400);
-    await env.STORE.put("dirbrief", JSON.stringify({ fv: +b.fv || 0, seeds: (Array.isArray(b.seeds) ? b.seeds : []).slice(0, 150).map(t => String(t).slice(0, 240)), own: String(b.own || "").slice(0, 60000), brief: b.brief.slice(0, 120000), estim: !!b.estim, kinds: b.kinds, shapes: b.shapes || [], twists: b.twists || [], visP: b.visP || [], visD: b.visD || [], fmt: String(b.fmt || ""), critique: String(b.critique || ""), practice: String(b.practice || "").slice(0, 20000), course: String(b.course || "").slice(0, 8000), courseFmt: String(b.courseFmt || "").slice(0, 4000), at: Date.now() }));
+    await env.STORE.put("dirbrief", JSON.stringify({ fv: +b.fv || 0, clash: (Array.isArray(b.clash) ? b.clash : []).slice(0, 80).filter(x => x && x.n && Array.isArray(x.k) && Array.isArray(x.no) && Array.isArray(x.un)), seeds: (Array.isArray(b.seeds) ? b.seeds : []).slice(0, 150).map(t => String(t).slice(0, 240)), own: String(b.own || "").slice(0, 60000), brief: b.brief.slice(0, 120000), estim: !!b.estim, kinds: b.kinds, shapes: b.shapes || [], twists: b.twists || [], visP: b.visP || [], visD: b.visD || [], fmt: String(b.fmt || ""), critique: String(b.critique || ""), practice: String(b.practice || "").slice(0, 20000), course: String(b.course || "").slice(0, 8000), courseFmt: String(b.courseFmt || "").slice(0, 4000), at: Date.now() }));
     return reply({ ok: true });
   }
   if (path === "/lib" && req.method === "GET") return reply(await getLib(env));
