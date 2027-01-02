@@ -893,7 +893,7 @@ function coySnapNow(){return (estimSt.a||estimSt.b)?{a:+estimSt.a||0,b:+estimSt.
 function snapText(c){const f=(n,l,t)=>l?n+' level '+l+(t?' '+t:''):'';return [f('A',c.a,c.ta),f('B',c.b,c.tb)].filter(Boolean).join(', ')}
 async function stopNow(how){const was=halted(),snap=coySnapNow(),toysOn=connectedLov().length>0,vid=!!(vPl&&vPl.started()&&!vPl.hold);const webP=!!(webLive()&&!web.paused);const live=!!(webP||snap||vPl||spOn()||run()||estimSt.paused||later.some(x=>x.k==='toy')||(toyLog.length&&toysOn));
   if(live||was)store.set('halt',{at:Date.now(),coy:snap||(was&&was.coy)||null,vid:vid||!!(was&&was.vid),web:webP||!!(was&&was.web)});
-  stopVoice();if(webLive()){webSend('pause');webSend('light')}if(vid)vHold(true,'him');if(later.some(x=>x.k==='toy')){later=later.filter(x=>x.k!=='toy');saveLater()}haltBar();
+  stopVoice();if(webUsed()){webRun('pause','STOP');webSend('clear');webSend('light')}if(vid)vHold(true,'him');if(later.some(x=>x.k==='toy')){later=later.filter(x=>x.k!=='toy');saveLater()}haltBar();
   store.set('coySeen',Date.now());const job=[];if(estimReady()||estimSt.at)job.push(estimSend({action:'stop'}).then(r=>r&&r.ok?'':'the Coyote'));if(toysOn)job.push(toyCall({action:'GEMINI_STOP'}).then(r=>toyOk(r)?'':'the toys').catch(()=>'the toys'));
   {const q=SP();if(q&&['run','find'].includes(q.st)){q.was=q.st;q.st='halt';q.heldAt=Date.now();spSave(q);spClipStop()}}
   store.set('coyLast',0);store.set('coyHw',null);coyChipsShow();try{act('tool','STOP ('+how+')'+(snap?', was '+snapText(snap):''))}catch(e){}
@@ -902,7 +902,7 @@ async function stopNow(how){const was=halted(),snap=coySnapNow(),toysOn=connecte
   return {live,bad,snap}}
 function stopMsg(r){return '[The app: {{N}} said STOP. The app has ALREADY stopped everything'+(r.bad.length?', except it could not reach '+r.bad.join(' and ')+' (tell him to use the dial or off button now)':'')+(r.snap?'; the Coyote was at '+snapText(r.snap):'')+'. No guilt, no teasing about it, no questions beyond one: in one short warm line ask if he wants a rest or is done. Do NOT start anything. When he says carry on, the app itself goes back to exactly where it was; you don\u2019t set levels or redo the channel check.]'}
 async function carryOn(){const h=halted();if(!h)return 'Nothing was stopped.';if(locked)return 'VOIDLOCK is on: he has to unlock first.';store.set('halt',null);haltBar();const out=[];
-  if(h.web&&webLive()){const r=await webSend('play');if(r&&r.ok)out.push('the clip in Firefox is playing again')}
+  if(h.web&&webUsed()){webRun('play','carry on');out.push('the clip in Firefox is starting again')}
   if(h.vid&&vPl&&vPl.hold){vHold(false);out.push('the clip is playing again')}
   if(h.coy){const t=await coyBack(h.coy);out.push(t)}
   store.set('coySnap',null);const t=out.join('; ')||'ready to go on';note('\u25B6 '+t.charAt(0).toUpperCase()+t.slice(1)+'.');return 'He is carrying on: '+t+'.'}
@@ -2010,16 +2010,29 @@ async function webSend(a,text,n){const L=sitLevel();if(!['pause','clear','loud',
 function webText(){if(sitLevel()!=='private'||!webOn())return '';const w=webLive();if(!w)return '\nHIS FIREFOX: linked, but no clip is open there right now.';
   return '\nON HIS SCREEN IN FIREFOX RIGHT NOW: a clip on '+w.site+' (its title, just a label from the website: "'+String(w.title||'?').replace(/["\[\]]/g,'')+'"), at '+mmss(w.t)+(w.dur?' of '+mmss(w.dur):'')+', '+(w.paused?'PAUSED':'playing')+(w.dark?', BLACKED OUT by you':'')+(w.note?' ('+w.note+')':'')+'. You control it with clip_remote: pause, play, say, black, light, skip. Its sound drops by itself while your voice is speaking. Your replies also appear across the picture for a few seconds, so keep them SHORT (one line, under 15 words). You can\u2019t see the picture and can\u2019t choose the clip: tell him what to put on.'}
 async function webTool(a){if(!webOn())return 'Nothing ran: no browser is linked (Toys and play → Play → Vault → Link Firefox).';const act_=a.action;if(!['pause','play','say','black','light','skip'].includes(act_))return 'Nothing ran: use pause, play, say, black, light or skip.';
-  const tx=String(a.text||'').trim().slice(0,300);if(act_==='say'&&!tx)return 'Nothing ran: say needs text.';const sec=Math.round(+a.seconds||0);if(act_==='skip'&&!sec)return 'Nothing ran: skip needs seconds (minus goes back).';const t0=webLive()?web.t:0,r=await webSend(act_,tx,act_==='black'?Math.max(5,Math.min(120,sec||20)):sec);if(!r||!r.ok)return 'It did NOT go through ('+((r&&r.error)||'no answer')+').';
+  const tx=String(a.text||'').trim().slice(0,300);if(act_==='say'&&!tx)return 'Nothing ran: say needs text.';const sec=Math.round(+a.seconds||0);if(act_==='skip'&&!sec)return 'Nothing ran: skip needs seconds (minus goes back).';const t0=webLive()?web.t:0,go=(act_==='play'||act_==='pause')&&webUsed()?await webGo(act_,act_==='play'?12000:8000):'',r=go==='ok'?{ok:1}:await webSend(act_,tx,act_==='black'?Math.max(5,Math.min(120,sec||20)):sec);if(!r||!r.ok)return 'It did NOT go through ('+((r&&r.error)||'no answer')+').';
   if(act_==='say')return 'Your words were sent to the clip on his screen.';await new Promise(r=>setTimeout(r,1800));await webPoll();const w=webLive();if(act_==='black'||act_==='light')return w&&!!w.dark===(act_==='black')?(act_==='black'?'Done: the picture is black for '+Math.max(5,Math.min(120,sec||20))+' seconds, the sound goes on.':'Done: he can see it again.'):'Sent, but not confirmed yet. Ask him what he sees.';if(act_==='skip')return w&&Math.abs(w.t-t0)>Math.min(8,Math.abs(sec)/2)?'Done: now at '+mmss(w.t)+(w.dur?' of '+mmss(w.dur):'')+'.':'Sent, but the clip hasn\u2019t moved yet. Ask him what he sees.';const ok=w&&w.paused===(act_==='pause');return ok?'Done: the clip is '+(w.paused?'paused':'playing')+' at '+mmss(w.t)+'.':'Sent, but the clip hasn\u2019t changed yet'+(w&&w.note?': '+w.note:'')+'. Ask him what he sees.'}
 function webUi(){const el=$('webSt');if(!el)return;const w=webLive();el.textContent=!webOn()?'Not linked.':w?'Linked. '+(w.paused?'Paused: ':'Playing: ')+(w.title||w.site):webErr?'Linked, but '+webErr+'.':'Linked. No clip open right now.';$('webOff').hidden=!webOn()}
 setInterval(webPoll,5000);
+/* Firefox only has to be linked once: any device of his that goes Private finds the link by itself */
+async function webFind(){if(webOn()||document.hidden||!syncOn()||sitLevel()!=='private')return;const d=await webCall('state');if(d&&d.linked){store.set('webOn',true);webPoll()}}
+setInterval(webFind,30000);setTimeout(webFind,4000);
+/* pause and play keep trying until the clip has really changed (2 Jan: a paused clip went quiet and never got the play) */
+let webJob=0;const webUsed=()=>webOn()&&webAt>0&&Date.now()-webAt<2700000;
+async function webGo(a,ms,slow){if(!webUsed())return 'none';const my=++webJob,t0=Date.now();let told=false;
+  while(my===webJob&&Date.now()-t0<ms){if(a==='play'&&(halted()||locked||sitLevel()!=='private'))return 'no';
+    const r=await webSend(a);await new Promise(q=>setTimeout(q,1200));if(my!==webJob)return 'old';await webPoll();const w=webLive();if(r&&r.ok&&w&&w.paused===(a==='pause'))return 'ok';
+    if(slow&&!told&&Date.now()-t0>9000){told=true;slow(webWhy())}await new Promise(q=>setTimeout(q,1300))}
+  return my===webJob?'no':'old'}
+function webWhy(){const w=webLive();return !w?'Firefox has gone quiet. Bring it up on the screen with the clip showing, and it starts by itself.':/tap/.test(w.note||'')?'Firefox wants you to tap the clip once to start it.':w.note==='no clip on the page'?'There\u2019s no clip on the page in Firefox. Put one on.':'The clip in Firefox hasn\u2019t started. Tap play on it.'}
+function webRun(a,why){if(!webUsed())return;const play=a==='play';webGo(a,play?90000:20000,play?t=>{note(t);toast(t)}:null).then(x=>{if(x==='ok'||x==='no')act(x==='ok'?'tool':'error','Clip in Firefox '+(x==='ok'?(play?'started':'paused'):'did NOT '+(play?'start':'pause')+': '+webWhy())+(why?' ('+why+')':''))}).catch(()=>{})}
+let webWas=null;setInterval(()=>{if(!spOn()||!webOn())return;const on=!!webLive();if(webWas!==null&&on!==webWas)act('note',on?'Firefox is answering again':'Firefox stopped answering');webWas=on},3000);
 /* the clip on the website goes quiet while she speaks, then comes back by itself */
 let webQ=false;setInterval(()=>{const on=herVoiceNow()&&!!webLive();if(on===webQ)return;webQ=on;webSend(on?'quiet':'loud')},300);
 setTimeout(()=>{if(!$('webLink'))return;webUi();$('webLink').onclick=async()=>{if(!syncOn()){toast('Connect this device to the helper first');return}const d=await webCall('newcode');if(!d.code){toast('No code: '+(d.error||'no answer'));return}$('webCode').textContent='Code: '+d.code;$('webCode').hidden=false;
   const end=Date.now()+600000,t=setInterval(async()=>{const s=await webCall('state');if(s.linked&&s.state){clearInterval(t);store.set('webOn',true);$('webCode').hidden=true;toast('Firefox is linked');webPoll()}else if(Date.now()>end){clearInterval(t);$('webCode').hidden=true}},3000)};
   $('webOff').onclick=async()=>{await webCall('unlink');store.set('webOn',false);web=null;webUi();toast('Unlinked')}},1500);
-function vWords(t,planned){if(!vPl&&webLive()&&sitLevel()==='private'&&String(t||'').trim())webSend('say',String(t).trim());const P=vPl;t=String(t||'').trim();if(!P||!t||(P.bg&&!planned))return;const cap=P.el.querySelector('.vcap'),w=P.el.querySelector('.vwords');if(!w)return;cap.textContent='';w.textContent=t;w.scrollTop=0;w.classList.add('on');clearTimeout(P.wt);P.wt=setTimeout(()=>w.classList.remove('on'),Math.min(25000,5000+t.length*60))}
+function vWords(t,planned,secs){if(!vPl&&webLive()&&sitLevel()==='private'&&String(t||'').trim())webSend('say',String(t).trim(),secs);const P=vPl;t=String(t||'').trim();if(!P||!t||(P.bg&&!planned))return;const cap=P.el.querySelector('.vcap'),w=P.el.querySelector('.vwords');if(!w)return;cap.textContent='';w.textContent=t;w.scrollTop=0;w.classList.add('on');clearTimeout(P.wt);P.wt=setTimeout(()=>w.classList.remove('on'),Math.min(25000,5000+t.length*60))}
 /* the end of a clip must reach her even if she's in the middle of an answer */
 async function vTurn(text){for(let i=0;busy&&i<120;i++)await new Promise(r=>setTimeout(r,1000));sitTurn(text)}
 function vHold(on,who){const P=vPl;if(!P)return false;const v=P.el.querySelector('video');P.hold=on?who:'';P.heldAt=on?Date.now():0;if(v){if(on)v.pause();else{const q=v.play();if(q&&q.catch)q.catch(()=>{if(vPl===P)P.info('Tap \u25B6 to carry on')})}}return true}
@@ -2625,7 +2638,7 @@ function sit(){if(!ledger.sit)ledger.sit={priv:false,privAt:0,privUntil:0,mode:'
   return z}
 function sitLevel(){const z=sit();return z.priv?'private':z.beside?'beside':'discreet'}
 function toyWin(){const z=sit();return !z.priv&&!z.beside&&+z.okUntil>Date.now()}
-function toysHalt(){try{if(webLive()){webSend('pause');webSend('clear');webSend('light')}}catch(e){}try{vaultClose('stopped')}catch(e){}try{runToyTags('[STOP]')}catch(e){}try{if(estimSt.at&&(estimSt.a||estimSt.b||estimSt.ta||estimSt.tb))estimSend({action:'stop'})}catch(e){}}
+function toysHalt(){try{if(webUsed()){webRun('pause','halt');webSend('clear');webSend('light')}}catch(e){}try{vaultClose('stopped')}catch(e){}try{runToyTags('[STOP]')}catch(e){}try{if(estimSt.at&&(estimSt.a||estimSt.b||estimSt.ta||estimSt.tb))estimSend({action:'stop'})}catch(e){}}
 function hm(t){return new Date(t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'})}
 function sitBar(){const z=sit(),L=sitLevel();$('privBtn').textContent=L==='private'?'🔓 Private':L==='beside'?'👥 Beside someone':'🤫 Discreet'+(toyWin()?' · toys on till '+hm(z.okUntil):'');$('privBtn').classList.toggle('primary',L==='private');
   $('modeTxt').textContent=z.mode?'Mode: '+z.mode+(z.modeUntil?' until '+hm(z.modeUntil):''):'Mode: not set yet'}
@@ -4304,7 +4317,7 @@ function bmStop(silent){if(!bm.on&&!bm.ctx)return;bm.on=false;bm.paused=false;bm
   try{bm.lock&&bm.lock.release()}catch(e){}bm.lock=null;store.set('breathOn',false);bmShowBtn();bmBadge();if(!silent)toast('Breathing monitor off')}
 function bmPause(){if(!bm.on||bm.paused)return;bm.paused=true;bmCloseMic();bmBadge()}
 async function bmResume(){if(!bm.on||(!bm.paused&&!bm.wantResume)||recOn||transcribing||bm.opening)return;bm.opening=true;
-  try{bmCloseMic();if(bm.ctx.state==='suspended')await bm.ctx.resume();await bmOpenMic();bm.paused=false;bm.wantResume=false}catch(e){bm.paused=false;bm.wantResume=true}
+  try{bmCloseMic();if(bm.ctx.state==='suspended')await bm.ctx.resume();await bmOpenMic();bm.paused=false;bm.wantResume=false}catch(e){if(!bm.wantResume)act('error','Microphone didn\u2019t come back ('+(e&&e.name||'?')+'), trying again');bm.paused=false;bm.wantResume=true}
   bm.opening=false;if(!bm.on)bmCloseMic();else if(recOn){bm.paused=true;bmCloseMic()}bmBadge()}
 /* 30 Dec 11:41 (stuck on "paused while you talk", so she and the spoken STOP were deaf): the single try after talking came while his words
    were still being turned into text and was dropped. Now it is checked every second until the mic is really back. */
@@ -4362,14 +4375,18 @@ function spFetch(tx){if(!spAud.has(tx)){const p=(async()=>{for(let i=0;;i++){try
 function spDropAudio(){spAud.forEach(p=>p.then(u=>URL.revokeObjectURL(u)).catch(()=>{}));spAud.clear()}
 const spPhone=()=>String(voice.id).startsWith('phone:')||!apiKey;
 function spAhead(i,s){if(spPhone())return;let n=0;for(let j=i;j<spLines.length&&n<4&&j<i+14;j++){const x=spLines[j];if(x.k==='say'&&!spSkip(x.f,s)){spFetch(speakable(x.t,true));n++}else if(x.k==='ask'){[x.yes,x.no].forEach(t=>t&&spFetch(speakable(t,true)));n++}else if(x.k==='clip'){x.lines.forEach(l=>spFetch(speakable(l.t,true)));n++}}}
+/* her written lines also appear over the clip, a piece at a time as she says them */
+function spCaps(t){const out=[];(String(t).match(/[^.!?\u2026]+[.!?\u2026]*["\u201D']?\s*/g)||[String(t)]).forEach(x=>{x=x.trim();while(x.length>130){let c=x.lastIndexOf(', ',120);if(c<40)c=x.lastIndexOf(' ',120);if(c<1)c=120;out.push(x.slice(0,c+1).trim());x=x.slice(c+1).trim()}if(!x)return;const p=out[out.length-1];if(p&&p.length+x.length<90)out[out.length-1]=p+' '+x;else out.push(x)});
+  const n=out.reduce((a,x)=>a+x.length,0)||1;let at=0;return out.map(x=>{const o={t:x,at:at/n,share:x.length/n};at+=x.length;return o})}
+function spCapper(t){if(!spOn()||!(vPl||webUsed()))return {at(){},cut(){}};const C=spCaps(t);let i=0;return {at(now,dur){while(i<C.length&&now+0.5>=C[i].at*dur){const c=C[i++];if(i<C.length&&now+0.5>=C[i].at*dur)continue;vWords(c.t,true,Math.max(3,Math.min(40,Math.ceil(c.share*dur+2))))}},cut(){if(i&&webLive()&&!vPl)webSend('clear')}}}
 /* says one line; 'ok' when it's finished, 'cut' if anything stopped it, 'mute' if the phone wants a tap first */
-async function spVoice(raw){const tx=speakable(raw),tv=speakable(raw,true);if(!tx)return 'ok';stopVoice();const my=vSeq;setSpeaking(true);let url='';
+async function spVoice(raw){const tx=speakable(raw),tv=speakable(raw,true);if(!tx)return 'ok';stopVoice();const my=vSeq,cap=spCapper(tx);setSpeaking(true);let url='';
   if(!spPhone()){try{url=await spFetch(tv)}catch(e){act('error','Script: her voice didn\u2019t load ('+(e&&e.msg||'error')+')')}if(my!==vSeq)return 'cut'}
-  if(!url){if(!hasPhoneVoice){setSpeaking(false);note(tx);await new Promise(r=>setTimeout(r,2000+tx.length*60));return my===vSeq?'ok':'cut'}
-    return await new Promise(res=>{const u=new SpeechSynthesisUtterance(tx),v=pickPhoneVoice();if(v){u.voice=v;u.lang=v.lang}u.rate=voice.speed||1;const c=setInterval(()=>{if(my!==vSeq){clearInterval(c);res('cut')}},150);u.onend=u.onerror=()=>{clearInterval(c);if(my===vSeq){setSpeaking(false);res('ok')}else res('cut')};speechSynthesis.speak(u)})}
+  if(!url){if(!hasPhoneVoice){setSpeaking(false);note(tx);cap.at(1e6,1);await new Promise(r=>setTimeout(r,2000+tx.length*60));return my===vSeq?'ok':'cut'}
+    return await new Promise(res=>{const u=new SpeechSynthesisUtterance(tx),v=pickPhoneVoice();if(v){u.voice=v;u.lang=v.lang}u.rate=voice.speed||1;const b0=Date.now(),est=tx.length/14/(voice.speed||1);const c=setInterval(()=>{if(my!==vSeq){clearInterval(c);cap.cut();return res('cut')}cap.at((Date.now()-b0)/1000,est)},150);u.onend=u.onerror=()=>{clearInterval(c);if(my===vSeq){setSpeaking(false);res('ok')}else res('cut')};speechSynthesis.speak(u)})}
   vAudio.muted=false;vAudio.src=url;vAudio.playbackRate=voice.speed||1;
   try{await vAudio.play()}catch(e){if(my!==vSeq)return 'cut';setSpeaking(false);return 'mute'}
-  return await new Promise(res=>{let idle=0;const c=setInterval(()=>{const fin=x=>{clearInterval(c);res(x)};if(my!==vSeq)return fin('cut');if(vAudio.ended||vAudio.error){setSpeaking(false);return fin('ok')}
+  return await new Promise(res=>{let idle=0;const c=setInterval(()=>{const fin=x=>{clearInterval(c);if(x==='cut')cap.cut();res(x)};{const rt=vAudio.playbackRate||1,du=vAudio.duration;cap.at(vAudio.currentTime/rt,(isFinite(du)&&du>0?du:tx.length/14)/rt)}if(my!==vSeq)return fin('cut');if(vAudio.ended||vAudio.error){setSpeaking(false);return fin('ok')}
     if(vAudio.paused){if(++idle%20===0)vAudio.play().catch(()=>{})}else idle=0},120)})}
 /* ===== the Coyote: the script's cues set where the driver is heading; the driver keeps every rule it always had ===== */
 async function spLock(fn){for(let i=0;dvBusy&&i<40;i++)await new Promise(r=>setTimeout(r,200));dvBusy=true;try{const d=dv();if(!d||!d.scr)return null;const r=await fn(d);if(dv())dvSave(d);return r}catch(e){return null}finally{dvBusy=false}}
@@ -4411,11 +4428,11 @@ async function spWait(ms,o){o=o||{};let last=Date.now(),lastSave=last;for(;;){co
 async function spInter(){const s=SP();if(!s||!s.inter)return true;const t=s.inter;s.inter='';spSave(s);return (await spVoice(t))!=='cut'}
 async function spSpeak(t){for(let i=0;i<40;i++){while(spAway()){await new Promise(r=>setTimeout(r,300));if(!spRuns())return false}const r=await spVoice(t);const s=SP();if(!s||s.st!=='run'||halted())return false;
     if(r==='ok'){spSaid.push(speakable(t));spSaid=spSaid.slice(-4);return true}
-    if(r==='mute'){if(!i)toast('Tap the screen once so she can speak');await new Promise(q=>setTimeout(q,1500))}else await new Promise(q=>setTimeout(q,600))}
+    if(r==='mute'){if(!i){toast('Tap the screen once so she can speak');act('error','Script: the phone wouldn\u2019t play her voice until a tap')}await new Promise(q=>setTimeout(q,1500))}else await new Promise(q=>setTimeout(q,600))}
   spHold('voice');return false}
 function spNext(n){const s=SP();if(!s)return;s.i+=n||1;s.el=0;s.br='';s.ans='';s.clip=null;spSave(s)}
-async function spClipStart(){try{if(webLive())await webSend('play')}catch(e){}try{if(vPl&&vPl.hold)vHold(false)}catch(e){}}
-async function spClipStop(){try{if(webLive())await webSend('pause')}catch(e){}try{if(vPl&&vPl.started()&&!vPl.hold)vHold(true,'her')}catch(e){}}
+async function spClipStart(){try{webRun('play','script')}catch(e){}try{if(vPl&&vPl.hold)vHold(false)}catch(e){}}
+async function spClipStop(){try{webRun('pause','script')}catch(e){}try{if(vPl&&vPl.started()&&!vPl.hold)vHold(true,'her')}catch(e){}}
 async function spLoop(){if(spLoopOn)return;spLoopOn=true;try{for(;;){let s=SP();if(!s||s.st!=='run'||halted())break;const it=spLines[s.i];spBar();if(!it){await spDone();break}
     spAhead(s.i,s);if(s.inter&&await spInter()===false)continue;
     if(it.k==='sec'){s.sec=it.name;s.secT=it.to;spSave(s);spNext()}
@@ -4758,7 +4775,7 @@ setTimeout(haltBar,0);
 $('void').onclick=async()=>{store.set('halt',null);haltBar();stopVoice();bmStop(true);{const b=bkActive();if(b){b.status='cancelled';saveLedger();bkBadge()}}if(recOn&&rec)rec.abort();if(check)clearCheck();clearLater();note('VOIDLOCK sent…');
   if(store.get('xtSet',false)||store.get('dgSet',false))estimSend({action:'voidlock'});
   const r=await toyCall({action:'VOIDLOCK'});const ok=toyOk(r)||(r&&r.lock_write_confirmed);
-  logToy('VOIDLOCK used: everything stopped and locked');try{vaultClose('VOIDLOCK')}catch(e){}try{if(webLive()){webSend('pause');webSend('clear');webSend('light')}}catch(e){}locked=true;store.set('locked',true);showLock();
+  logToy('VOIDLOCK used: everything stopped and locked');try{vaultClose('VOIDLOCK')}catch(e){}try{if(webUsed()){webRun('pause','VOIDLOCK');webSend('clear');webSend('light')}}catch(e){}locked=true;store.set('locked',true);showLock();
   note(ok?'🔒 VOIDLOCK: toys stopped and locked. Tap Unlock when you\u2019re ready.':'⚠️ VOIDLOCK sent, but not confirmed ('+toyWhy(r)+'). Use the off buttons or Lovense Remote too.');
   toast(ok?'VOIDLOCK done':'VOIDLOCK not confirmed — use the off buttons')};
 $('nextBtn').onclick=()=>{if(!urls.length){toast('Add photos in ☰ first');return}if(!settings.photosOn){toast('Photos are off. Tap the round icon to turn them on.');return}next()};

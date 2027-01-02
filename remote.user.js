@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Planner remote
 // @namespace    planner
-// @version      1.1.0
+// @version      1.2.0
 // @description  Lets Planner control the clip on this page and show words over it.
 // @match        *://spankbang.com/*
 // @match        *://*.spankbang.com/*
@@ -53,21 +53,31 @@
   document.addEventListener('fullscreenchange', place);
 
   const run = async c => { const v = clip();
-    if (c.a === 'say') words(c.text);
+    if (c.a === 'say') words(c.text, c.n > 0 ? Math.max(3, Math.min(40, c.n)) * 1000 : 0);
     else if (c.a === 'clear') words('');
     else if (c.a === 'black') { black(c.n || 20); if (c.text) words(c.text); }
     else if (c.a === 'light') black(0);
     else if (c.a === 'quiet') quiet(true);
     else if (c.a === 'loud') quiet(false);
     else if (!v) note = 'no clip on the page';
-    else if (c.a === 'pause') { v.pause(); note = ''; }
+    else if (c.a === 'pause') { held = Date.now(); tapper(false); v.pause(); note = ''; }
     else if (c.a === 'skip') { const end = isFinite(v.duration) ? v.duration - 2 : 1e9; v.currentTime = Math.max(0, Math.min(end, v.currentTime + c.n)); note = ''; }
-    else if (c.a === 'play') { try { await v.play(); note = ''; } catch (e) { note = 'the browser wants him to tap play himself'; } } };
+    else if (c.a === 'play') { try { await v.play(); note = ''; held = 0; tapper(false); } catch (e) { if (e && e.name === 'NotAllowedError') { note = 'the browser wants him to tap play himself'; tapper(true); } else note = 'the clip would not start'; } } };
+  // Firefox sometimes only starts a clip after a tap: then one big button over the picture, which goes away by itself
+  let tapB = null;
+  function tapper(on) { if (!on) { if (tapB) tapB.remove(); tapB = null; return; } if (tapB) return;
+    tapB = document.createElement('button'); tapB.textContent = 'Tap to go on';
+    tapB.style.cssText = 'position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:2147483647;padding:22px 34px;border:0;border-radius:40px;background:#4a6fd0;color:#fff;font:600 24px system-ui,sans-serif;box-shadow:0 3px 16px #000';
+    tapB.onclick = e => { e.stopPropagation(); const v = clip(); if (v) v.play().then(() => { note = ''; held = 0; tapper(false); tell(); }).catch(() => {}); };
+    const f = document.fullscreenElement; (f && f.tagName !== 'VIDEO' ? f : document.body).appendChild(tapB); }
 
+  // the page he used last owns the remote; paused by her, it keeps listening for a while even when it is out of sight
+  const me = Math.random().toString(36).slice(2); let held = 0;
+  const mine = () => { if (!document.hidden && clip()) { if (GM_getValue('owner', '') !== me) GM_setValue('owner', me); return true; } return GM_getValue('owner', '') === me; };
   let looping = false;
   async function loop() { if (looping) return; looping = true;
     while (token && !stopped) {
-      if (document.hidden && !(clip() && !clip().paused)) { await new Promise(r => setTimeout(r, 2000)); continue; }
+      const own = mine(); if (document.hidden && !(clip() && !clip().paused) && !(own && Date.now() - held < 2700000)) { await new Promise(r => setTimeout(r, 2000)); continue; }
       const s = state(); if (!s) { await new Promise(r => setTimeout(r, 3000)); continue; }
       const d = await post('/screen/poll', { token, since, state: s, wait: true });
       if (d && d.error === 'not linked') { token = ''; GM_deleteValue('token'); button(); break; }
@@ -77,7 +87,8 @@
     looping = false; }
   // he pressed play or pause himself: tell Planner straight away
   const tell = () => { if (!token || !since) return; const s = state(); if (s) post('/screen/poll', { token, since, state: s }); };
-  ['play', 'pause'].forEach(e => document.addEventListener(e, ev => { if (ev.target === clip()) setTimeout(tell, 150); }, true));
+  ['play', 'pause'].forEach(e => document.addEventListener(e, ev => { if (ev.target === clip()) { if (e === 'play') { tapper(false); note = ''; held = 0; } setTimeout(tell, 150); } }, true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && mine()) tell(); });
   window.addEventListener('pagehide', () => { stopped = true; });
   window.addEventListener('pageshow', () => { if (stopped) { stopped = false; since = 0; loop(); } });
 
